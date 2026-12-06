@@ -46,6 +46,9 @@
       "rgb": [0, 240, 255],
       "effect": "常亮",
       "effects": ["常亮", "呼吸", "脉冲", "光谱", "光波", "扫描", "渐变"],
+      "tempo": 2500,
+      "tempo_title": "中",
+      "tempos": ["慢", "中", "快"],
       "device": "chassis"
     },
     {
@@ -78,6 +81,9 @@
       "rgb": [0, 240, 255],
       "effect": "呼吸 Breathing",
       "effects": ["Morph", "Pulse", "Color", "Breathing", "Spectrum"],
+      "tempo": 1,
+      "tempo_title": "中",
+      "tempos": ["慢", "中", "快"],
       "device": "periph:04ca_00a5"
     }
   ],
@@ -158,6 +164,9 @@
 - `lights[].rgb` 为 0–255 三元组
 - `lights[].effect` 必须是 `effects` 里的某个值，且**按灯区独立**：给顶盖设呼吸，键盘那几区的 `effect` 仍是它们自己的值
 - `lights[].effects` 是设备真实支持的灯效，可为空数组（不支持灯效的设备）；集成按它生成每个灯区的效果下拉
+- `lights[].tempo` 是节奏原始值：机身灯区为毫秒（100–20000，AlienFX 全局寄存器），外设灯为官方 BacklitTempo 档位（0=慢 1=中 2=快）
+- `lights[].tempo_title` 是把 `tempo` 折成 `tempos` 里的档位后的当前值，集成用它显示节奏下拉
+- `lights[].tempos` 是可选的节奏档位（当前恒为 `["慢","中","快"]`），没这个键就不生成节奏实体
 - `climate` 按「键存在才建实体」：某机型读不到的温区**不要出现这个键**，集成就不会建那个实体。GPU 温度在 SMC 没 `TG*` 键的机型上改从显卡驱动（`IOAccelerator.PerformanceStatistics["Temperature(C)"]`）读，读到才有 `gpu`
 - `climate_source` 每格温度实际读的键名（SMC 键或 `NVAccel·Temperature`），集成挂在温度实体的属性里
 - `climate_missing` 缺失温区的原因，集成落成诊断实体（`*_不可用原因`）。只解释、不假装有值：读不到就仍然不建温度实体
@@ -169,13 +178,14 @@
 只发要改的字段，App 端按字段合并后下发硬件。
 
 ```json
-{ "on": true, "brightness": 60, "rgb": [255, 0, 128], "effect": "breathing" }
+{ "on": true, "brightness": 60, "rgb": [255, 0, 128], "effect": "breathing", "tempo": "快" }
 ```
 
 - 全部字段可选
 - `on: false` 表示关灯，其余字段可省略
 - 对 `zone_*` 下发颜色/灯效**只刷这一个灯区**；下发给 `keyboard` / `chassis` 才是整片刷新
 - `brightness` 无论发给哪个灯区，都是全局亮度（硬件只有一条亮度寄存器）
+- `tempo` 接受 `"慢"` / `"中"` / `"快"`，也可直接给毫秒（100–20000）。机身灯区按毫秒换算（慢 4000 / 中 2500 / 快 1200），外设灯按官方 BacklitTempo 档位下发；机身节奏同样是全局寄存器，改一区等于改全场
 - `zone_power_button` 只接受 `on`，控制的是 App 里「灯效跟随灯区」开关；17 R4 官方灯表里没有它的可寻址灯
 - `zone_macro_keys` 只认 `brightness` 和 `on`，颜色字段会被忽略
 - 返回 `200` 与最新状态片段；字段非法返回 `400`，令牌错误返回 `401`
