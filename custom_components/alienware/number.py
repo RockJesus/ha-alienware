@@ -56,6 +56,12 @@ async def async_setup_entry(
                 continue
             if lightopts.tempo_ms_of(item) is None:
                 continue
+            # 外设节奏毫秒是 v2.28.7 才加进 state 的。老版 App 的外设只有 0/1/2
+            # 档位索引，建出来的滑条会把「2」当成 2 毫秒再写回去——读了 capabilities
+            # 还说不认 tempo_ms，就别建这颗写不动的实体。
+            is_periph = str(item.get("device") or "").startswith("periph:")
+            if is_periph and not coordinator.supports("tempo_ms"):
+                continue
             known.add(scope)
             new_entities.append(AlienwareTempoMsNumber(coordinator, scope))
         if new_entities:

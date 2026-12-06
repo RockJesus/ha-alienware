@@ -41,6 +41,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
     coordinator = AlienwareCoordinator(hass, entry, api)
 
+    # 先问一次能力表，再拉状态：capabilities 决定要不要建「节奏毫秒」这类实体，
+    # 反过来先拉状态再补能力，实体已经按旧口径建完了
+    try:
+        info = await api.async_get_info()
+        coordinator.capabilities = info.get("capabilities") or {}
+    except Exception:  # noqa: BLE001 - 拿不到就当老版 App，不挡启动
+        coordinator.capabilities = {}
+
     try:
         await coordinator.async_config_entry_first_refresh()
     except Exception as err:  # noqa: BLE001

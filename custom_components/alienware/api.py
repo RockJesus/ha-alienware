@@ -50,6 +50,21 @@ class AlienwareApi:
             headers["Authorization"] = f"Bearer {self._token}"
         return headers
 
+    async def async_get_info(self) -> dict[str, Any]:
+        """拉 /info。轻量，只在启动时调一次拿 capabilities；拉不到就当老版 App，
+        能力全未知，而不是把整条流程拦在门外。"""
+        url = f"{self._base}/info"
+        try:
+            async with self._session.get(
+                url, headers=self._headers, timeout=self._timeout
+            ) as resp:
+                if resp.status != 200:
+                    return {}
+                data = await resp.json(content_type=None)
+        except (asyncio.TimeoutError, aiohttp.ClientError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
     async def async_get_state(self) -> dict[str, Any]:
         """拉一次完整状态：灯、温度、风扇、外设。"""
         url = f"{self._base}/state"

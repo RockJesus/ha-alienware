@@ -45,6 +45,12 @@ class AlienwareCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self.entry = entry
         self.api = api
+        # App 在 /info 里自报的能力（v2.29.2 起）；拿不到就是空表，按「老版 App」对待
+        self.capabilities: dict[str, Any] = {}
+
+    def supports(self, capability: str) -> bool:
+        """这台 App 认不认某项能力。空表 = 老版 App，当作什么新能力都没有。"""
+        return bool(self.capabilities.get(capability))
 
     def async_apply_light_patch(self, light_id: str, patch: dict[str, Any]) -> None:
         """把刚下发的指令先写进本地数据。
