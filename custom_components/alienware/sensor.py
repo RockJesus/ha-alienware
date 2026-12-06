@@ -72,6 +72,28 @@ async def async_setup_entry(
             known.add(uid)
             new_entities.append(AlienwareFanSpeed(coordinator, int(index)))
 
+        # 灯控接管的整体情况：没插本体时也要有一行，否则用户只能去 App 里确认
+        if data.get("lighting") is not None:
+            if "light_control" not in known:
+                known.add("light_control")
+                new_entities.append(AlienwareLightControl(coordinator))
+
+        # 外设自己的参数（DPI / 回报率）：App 报了什么就建什么，没报的跳过
+        for item in data.get("peripherals") or []:
+            pid = item.get("id")
+            if not pid:
+                continue
+            if item.get("dpi_stages"):
+                uid = f"periph_{pid}_dpi"
+                if uid not in known:
+                    known.add(uid)
+                    new_entities.append(AlienwarePeripheralDpi(coordinator, pid))
+            if item.get("report_rate_ms") is not None:
+                uid = f"periph_{pid}_rate"
+                if uid not in known:
+                    known.add(uid)
+                    new_entities.append(AlienwarePeripheralReportRate(coordinator, pid))
+
         if new_entities:
             async_add_entities(new_entities)
 
@@ -185,3 +207,109 @@ class AlienwareFanSpeed(_BaseSensor):
             if rpm is not None:
                 attrs["load"] = round(rpm / int(max_rpm) * 100, 1)
         return attrs
+
+
+class AlienwareLightControl(_BaseSensor):
+    """灯控接管情况：有没有接管、认到几个灯区、走哪一代协议。
+
+    不如把「13 个区」当常量写死——不同机型认到的区数不一样，接上本体后
+    这里会自己变成真实值，用户一看就知道有没有认全。
+    """
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:led-strip-variant"
+
+    def __init__(self, coordinator: AlienwareCoordinator) -> None:
+        super().__init__(coordinator)
+        self._attr_name = "灯控"
+        self._attr_unique_id = f"{self._serial}_light_control"
+
+    def _info(self) -> dict[str, Any]:
+        return (self.coordinator.data or {}).get("lighting") or {}
+
+    @property
+    def native_value(self) -> str | None:
+        info = self._info()
+        if not info.get("available"):
+            return "未接管"
+        zones = info.get("zones") or 0
+        protocol = info.get("protocol")
+        return f"已接管 · {zones} 区" + (f" · {protocol}" if protocol else "")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        info = self._info()
+        attrs: dict[str, Any] = {
+            "available": bool(info.get("available")),
+            "zones": info.get("zones"),
+        }
+        for key in ("protocol", "model", "firmware"):
+            if info.get(key):
+                attrs[key] = info[key]
+        return attrs
+
+
+class _PeripheralSensor(_BaseSensor):
+    """挂在外设设备下的小传感器。"""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: AlienwareCoordinator, pid: str) -> None:
+        super().__init__(coordinator)
+        self._pid = pid
+
+    def _current(self) -> dict[str, Any]:
+        for item in (self.coordinator.data or {}).get("peripherals") or []:
+            if item.get("id") == self._pid:
+                return item
+        return {}
+
+    @property
+    def device_info(self):
+        item = self._current()
+        key = str(item.get("device") or f"periph:{self._pid}")
+        label = item.get("label") or item.get("name") or self._pid
+        return self.coordinator.peripheral_info(key, str(label))
+
+
+class AlienwarePeripheralDpi(_PeripheralSensor):
+    _attr_icon = "mdi:dots-grid"
+
+    def __init__(self, coordinator: AlienwareCoordinator, pid: str) -> None:
+        super().__init__(coordinator, pid)
+        self._attr_name = "DPI 档位"
+        self._attr_unique_id = f"{self._serial}_periph_{pid}_dpi"
+
+    @property
+    def native_value(self) -> str | None:
+        stages = self._current().get("dpi_stages") or []
+        if not stages:
+            return None
+        return " / ".join(str(int(v)) for v in stages)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        stages = self._current().get("dpi_stages") or []
+        return {"stages": [int(v) for v in stages], "count": len(stages)}
+
+
+class AlienwarePeripheralReportRate(_PeripheralSensor):
+    _attr_icon = "mdi:timer-outline"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = "ms"
+
+    def __init__(self, coordinator: AlienwareCoordinator, pid: str) -> None:
+        super().__init__(coordinator, pid)
+        self._attr_name = "回报率"
+        self._attr_unique_id = f"{self._serial}_periph_{pid}_rate"
+
+    @property
+    def native_value(self) -> int | None:
+        ms = self._current().get("report_rate_ms")
+        return None if ms is None else int(ms)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        ms = self.native_value
+        # 玩家更习惯看 Hz（1000Hz 比 1ms 顺口），两个都给
+        return {"hz": round(1000 / ms) if ms else None}

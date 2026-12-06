@@ -75,6 +75,7 @@ class AlienwareLight(LightEntity):
     #   rgb        —— 11 盏真能下发颜色的硬件灯
     #   brightness —— 宏键，官方只支持亮度（颜色无处下发）
     #   switch     —— 电源键，映射的是 App 里的灯效开关，不是可调光灯
+    #   group      —— 聚合灯与外设灯（键盘 / 整机 / AW558），颜色和效果都照常支持
     # 硬把宏键做成 RGB 灯，用户调色会静默失败，比少一个色轮难受得多。
     @property
     def _kind(self) -> str:
@@ -94,11 +95,11 @@ class AlienwareLight(LightEntity):
 
     @property
     def supported_features(self) -> LightEntityFeature:
-        return (
-            LightEntityFeature.EFFECT
-            if self._kind == "rgb"
-            else LightEntityFeature(0)
-        )
+        # 判断标准是「App 有没有报 effects」，不是 kind：AW558 这类外设灯是 group，
+        # 但它有自己的一整套预设动画，一样要能在 HA 里挑
+        if self._kind in ("switch", "brightness"):
+            return LightEntityFeature(0)
+        return LightEntityFeature.EFFECT if self._item.get("effects") else LightEntityFeature(0)
 
     @property
     def name(self) -> str:
@@ -115,15 +116,11 @@ class AlienwareLight(LightEntity):
 
     @property
     def effect_list(self) -> list[str] | None:
-        if self._kind != "rgb":
-            return None
         effects = self._item.get("effects")
         return list(effects) if effects else None
 
     @property
     def effect(self) -> str | None:
-        if self._kind != "rgb":
-            return None
         return self._item.get("effect")
 
     @property
@@ -145,7 +142,8 @@ class AlienwareLight(LightEntity):
 
     @property
     def rgb_color(self) -> tuple[int, int, int] | None:
-        if self._kind != "rgb":
+        # 宏键只吃亮度、电源键是开关，这两类不报颜色；group（键盘 / 整机 / 外设）要报
+        if self._kind in ("switch", "brightness"):
             return None
         rgb = self._item.get("rgb")
         if not rgb or len(rgb) != 3:

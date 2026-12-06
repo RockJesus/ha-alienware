@@ -31,7 +31,9 @@
   "lighting": {
     "available": false,
     "model": "Alienware 17 R4",
-    "firmware": ""
+    "firmware": "",
+    "zones": 0,
+    "protocol": ""
   },
   "lights": [
     {
@@ -102,7 +104,9 @@
       "category": "鼠标",
       "vid_pid": "04CA:00A5",
       "label": "AW558",
-      "device": "periph:04ca_00a5"
+      "device": "periph:04ca_00a5",
+      "dpi_stages": [800, 1600, 3200],
+      "report_rate_ms": 1
     }
   ]
 }
@@ -118,6 +122,9 @@
 - `lights[].device` / `peripherals[].device` 决定实体挂哪台设备：缺省 = 宿主，`chassis` = 机身，
   `periph:<vid>_<pid>` = 对应外设。外设设备同样 `via_device` 指向宿主
 - `peripherals[].label` 是设备卡片的短名（`AW558 鼠标` → `AW558`），缺省时用 `name`
+- `lighting.zones` 是当前真正能下发的灯区数，没接管时为 `0`——集成据此判断「没插本体」还是「插了但没认全」
+- `lighting.protocol` 是 AlienFX 协议世代（`APIv4` / `APIv8` …），没接管时为空串
+- `peripherals[].dpi_stages` 是启用的 DPI 档位（AW558 三档），`report_rate_ms` 是回报间隔毫秒（`1000 / ms` 即 Hz）。不接 AW558 的外设不报这两个键，集成也就不建对应传感器
 
 - `lights[].id` 全局唯一且稳定，用作实体 `unique_id` 的一部分，**不要随会话变化**
 - `lights[].kind` 决定这个灯能做什么，集成按它选色域：

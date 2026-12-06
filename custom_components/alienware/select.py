@@ -6,7 +6,9 @@ light 实体本身带 LightEntityFeature.EFFECT，但 HA 的灯卡片不一定�
 
 - 仪表盘上直接挑，当前值是这一区正在跑的效果
 - 自动化里选 select.select_option 就行，不用记 effect 名
-- 只对 kind=rgb 的灯区建：宏键只吃亮度、电源键是开关，给它们挂效果下拉等于撒谎
+- 只要 App 报了 effects 就建：机身灯区、整机/键盘聚合灯、AW558 外设灯都有自己的
+  预设动画，只给 kind=rgb 建会让外设灯在 HA 里少一整套选项。宏键只吃亮度、电源键
+  是开关，App 不给它们报 effects，自然不会建。
 """
 
 from __future__ import annotations
@@ -40,8 +42,8 @@ async def async_setup_entry(
         new_entities = []
         for item in (coordinator.data or {}).get("lights", []):
             light_id = item.get("id")
-            # 只有 rgb 灯区有可切的效果；没有 effects 数组就不建（老版 App 不会报这个字段）
-            if not light_id or item.get("kind") != "rgb" or not item.get("effects"):
+            # 没有 effects 数组就不建（老版 App 不报这个字段，宏键/电源键也不报）
+            if not light_id or not item.get("effects"):
                 continue
             if light_id in known:
                 continue

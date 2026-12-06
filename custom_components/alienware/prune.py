@@ -31,8 +31,8 @@ def _expected_unique_ids(data: dict[str, Any], serial: str) -> set[str]:
         if not light_id:
             continue
         ids.add(f"{serial}_{light_id}")
-        # 效果下拉只给 rgb 灯区建（宏键只有亮度、电源键是开关）
-        if item.get("kind") == "rgb" and item.get("effects"):
+        # 效果下拉：凡是有 effects 的灯都有一颗（含 group 与外设灯）
+        if item.get("effects"):
             ids.add(f"{serial}_effect_{light_id}")
 
     climate = data.get("climate") or {}
@@ -48,8 +48,17 @@ def _expected_unique_ids(data: dict[str, Any], serial: str) -> set[str]:
             ids.add(f"{serial}_fan_{int(index)}")
 
     for item in data.get("peripherals") or []:
-        if item.get("id"):
-            ids.add(f"{serial}_periph_{item['id']}")
+        pid = item.get("id")
+        if not pid:
+            continue
+        ids.add(f"{serial}_periph_{pid}")
+        if item.get("dpi_stages"):
+            ids.add(f"{serial}_periph_{pid}_dpi")
+        if item.get("report_rate_ms") is not None:
+            ids.add(f"{serial}_periph_{pid}_rate")
+
+    if data.get("lighting") is not None:
+        ids.add(f"{serial}_light_control")
 
     return ids
 
