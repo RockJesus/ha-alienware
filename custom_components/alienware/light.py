@@ -184,4 +184,5 @@ class AlienwareLight(LightEntity):
             await self.coordinator.api.async_set_light(self._light_id, payload)
         except AlienwareError as err:
             raise HomeAssistantError(f"下发失败：{err}") from err
-        await self.coordinator.async_request_refresh()
+        # 不等回读：App 写硬件要时间，先把目标值写进本地数据，界面立刻跟手
+        self.coordinator.async_apply_light_patch(self._light_id, payload)

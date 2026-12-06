@@ -16,6 +16,7 @@ iMac 的风扇温度塞进同一张卡片也不对——那是两件不同的实
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import timedelta
 from typing import Any
@@ -44,6 +45,26 @@ class AlienwareCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self.entry = entry
         self.api = api
+
+    def async_apply_light_patch(self, light_id: str, patch: dict[str, Any]) -> None:
+        """把刚下发的指令先写进本地数据。
+
+        为什么不直接等刷新：App 收到指令后要先跟硬件握手、再回读状态，立刻拉
+        取多半还是旧值，HA 上就表现成「点了开关过十几秒才变」。先在本地落一份
+        目标值让界面跟手，真实值由下一轮轮询校准。
+        """
+        data = self.data or {}
+        for item in data.get("lights") or []:
+            if item.get("id") == light_id:
+                item.update(patch)
+                break
+        self.async_set_updated_data(data)
+        self.hass.async_create_task(self._async_calibrate())
+
+    async def _async_calibrate(self, delay: float = 2.5) -> None:
+        """乐观更新后补一次真实读数，把硬件握手期间的偏差纠正回来。"""
+        await asyncio.sleep(delay)
+        await self.async_request_refresh()
 
     async def _async_update_data(self) -> dict[str, Any]:
         try:

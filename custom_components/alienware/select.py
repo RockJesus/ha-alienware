@@ -110,4 +110,5 @@ class AlienwareEffectSelect(SelectEntity):
             )
         except AlienwareError as err:
             raise HomeAssistantError(f"切效果失败：{err}") from err
-        await self.coordinator.async_request_refresh()
+        # 同 light：先乐观更新，避免下拉要等一轮轮询才回显
+        self.coordinator.async_apply_light_patch(self._light_id, {"effect": option})
