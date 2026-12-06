@@ -78,7 +78,7 @@ class AlienwareEffectSelect(SelectEntity):
 
     @property
     def device_info(self):
-        return self.coordinator.device_info
+        return self.coordinator.device_info_for(self._item)
 
     @property
     def available(self) -> bool:

@@ -2,6 +2,16 @@
 
 选轮询而不是让 App 推送，是因为 HA 侧推送需要长期令牌 + 自己维护实体注册，
 收益抵不上复杂度。10 秒一次的本地请求，代价可以忽略。
+
+设备拓扑在这里定义（v1.3.0 起）：
+
+    宿主电脑（iMac / Mac mini …）        identifiers = (domain, serial)
+      ├─ Alienware 机身（仅当真接着灯控） identifiers = (domain, serial_chassis)，via 宿主
+      └─ 外设（AW558 鼠标等）             identifiers = (domain, serial_periph:xx_yy)，via 宿主
+
+分三层的理由：一台 iMac 上根本没有 Alienware 机身灯控，把 13 个灯区挂到
+「Alienware」设备下会让人以为这机器会亮；反过来有本体的机器上，把机身灯和
+iMac 的风扇温度塞进同一张卡片也不对——那是两件不同的实物。
 """
 
 from __future__ import annotations
@@ -49,15 +59,73 @@ class AlienwareCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except Exception as err:  # noqa: BLE001 - 兜底，避免 coordinator 直接炸
             raise UpdateFailed(f"读取失败：{err}") from err
 
+    # ---- 设备拓扑 ----
+
+    @property
+    def serial_key(self) -> str:
+        return str((self.data or {}).get("serial") or self.entry.entry_id)
+
+    @property
+    def host_info(self) -> DeviceInfo:
+        """跑 AlienMAC 的这台 Mac。
+
+        identifiers 沿用最早的 (DOMAIN, serial) 不变：这样 v1.2 之前的实体、
+        entity_id 和自动化都不用迁移，只是设备卡片标题从「Alienware」变成主机名。
+        """
+        data = self.data or {}
+        host = data.get("host") or {}
+        serial = data.get("serial")
+        return DeviceInfo(
+            identifiers={(DOMAIN, self.serial_key)},
+            name=host.get("name") or data.get("name") or "AlienMAC",
+            manufacturer=host.get("vendor") or MANUFACTURER,
+            model=host.get("model") or data.get("model") or "Mac",
+            sw_version=host.get("os") or data.get("app_version"),
+            serial_number=str(serial) if serial else None,
+        )
+
+    @property
+    def chassis_info(self) -> DeviceInfo | None:
+        """Alienware 机身。App 报 lighting.available=false 时这台设备不存在。"""
+        lighting = (self.data or {}).get("lighting") or {}
+        if not lighting.get("available"):
+            return None
+        name = str(lighting.get("model") or "Alienware")
+        return DeviceInfo(
+            identifiers={(DOMAIN, f"{self.serial_key}_chassis")},
+            name=name,
+            manufacturer=MANUFACTURER,
+            model=name,
+            sw_version=lighting.get("firmware") or None,
+            via_device=(DOMAIN, self.serial_key),
+        )
+
+    def peripheral_info(self, key: str, name: str) -> DeviceInfo:
+        """外设：挂 via_device 指向宿主，HA 里显示成宿主下的子设备。"""
+        label = name or key
+        return DeviceInfo(
+            identifiers={(DOMAIN, f"{self.serial_key}_{key}")},
+            name=label,
+            manufacturer=MANUFACTURER,
+            model=label,
+            via_device=(DOMAIN, self.serial_key),
+        )
+
+    def device_info_for(self, item: dict[str, Any] | None) -> DeviceInfo:
+        """按数据项的 device 字段决定这条实体挂在哪台设备下。
+
+        老版 App 不带 device 字段，一律落到宿主——也就是 v1.2 的行为。
+        """
+        item = item or {}
+        key = str(item.get("device") or "")
+        if key == "chassis":
+            return self.chassis_info or self.host_info
+        if key.startswith("periph:"):
+            label = item.get("label") or item.get("name") or key
+            return self.peripheral_info(key, str(label))
+        return self.host_info
+
     @property
     def device_info(self) -> DeviceInfo:
-        data = self.data or {}
-        serial = data.get("serial") or self.entry.entry_id
-        return DeviceInfo(
-            identifiers={(DOMAIN, str(serial))},
-            name=data.get("name") or "Alienware",
-            manufacturer=MANUFACTURER,
-            model=data.get("model") or "Alienware",
-            sw_version=data.get("app_version"),
-            serial_number=data.get("serial"),
-        )
+        """历史接口：老平台代码用它拿「那台设备」，语义就是宿主。"""
+        return self.host_info

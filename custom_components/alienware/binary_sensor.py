@@ -70,7 +70,10 @@ class AlienwarePeripheralConnected(BinarySensorEntity):
 
     @property
     def device_info(self):
-        return self.coordinator.device_info
+        item = self._item()
+        key = str(item.get("device") or f"periph:{self._periph_id}")
+        label = item.get("label") or item.get("name") or self._periph_id
+        return self.coordinator.peripheral_info(key, str(label))
 
     @property
     def is_on(self) -> bool:

@@ -22,6 +22,17 @@
   "app": "AlienMAC",
   "app_version": "2.27.0",
   "api_version": 1,
+  "host": {
+    "name": "iMac",
+    "model": "iMac20,1",
+    "vendor": "Apple",
+    "os": "macOS 15.3"
+  },
+  "lighting": {
+    "available": false,
+    "model": "Alienware 17 R4",
+    "firmware": ""
+  },
   "lights": [
     {
       "id": "zone_kb_left",
@@ -32,7 +43,8 @@
       "brightness": 80,
       "rgb": [0, 240, 255],
       "effect": "常亮",
-      "effects": ["常亮", "呼吸", "脉冲", "光谱", "光波", "扫描", "渐变"]
+      "effects": ["常亮", "呼吸", "脉冲", "光谱", "光波", "扫描", "渐变"],
+      "device": "chassis"
     },
     {
       "id": "zone_macro_keys",
@@ -41,7 +53,8 @@
       "kind": "brightness",
       "on": true,
       "brightness": 80,
-      "rgb": [0, 240, 255]
+      "rgb": [0, 240, 255],
+      "device": "chassis"
     },
     {
       "id": "keyboard",
@@ -51,7 +64,8 @@
       "brightness": 80,
       "rgb": [0, 240, 255],
       "effect": "常亮",
-      "effects": ["常亮", "呼吸", "脉冲", "光谱", "光波", "扫描", "渐变"]
+      "effects": ["常亮", "呼吸", "脉冲", "光谱", "光波", "扫描", "渐变"],
+      "device": "chassis"
     },
     {
       "id": "periph_aw558",
@@ -61,7 +75,8 @@
       "brightness": 60,
       "rgb": [0, 240, 255],
       "effect": "呼吸 Breathing",
-      "effects": ["Morph", "Pulse", "Color", "Breathing", "Spectrum"]
+      "effects": ["Morph", "Pulse", "Color", "Breathing", "Spectrum"],
+      "device": "periph:04ca_00a5"
     }
   ],
   "climate": {
@@ -85,13 +100,24 @@
       "name": "AW558 鼠标",
       "connected": true,
       "category": "鼠标",
-      "vid_pid": "04CA:00A5"
+      "vid_pid": "04CA:00A5",
+      "label": "AW558",
+      "device": "periph:04ca_00a5"
     }
   ]
 }
 ```
 
 字段说明：
+
+- `host` 描述跑 AlienMAC 的这台 Mac。集成据此建**宿主设备**（`identifiers = (domain, serial)`），
+  温度、风扇转速这些实体都挂在它下面。`host` 缺失时（老版 App）集成退回 v1.2 的单设备行为
+- `lighting.available` 表示 AlienMAC 是否真的接管了 Alienware 机身灯控。为 `false` 时
+  `lights` 里**不出现** 13 个灯区和两个聚合灯——那些灯只活在 App 的 3D 模型里，推上去
+  HA 里就是一排点了没反应的实体。为 `true` 时集成另建一台「机身」设备，`via_device` 指向宿主
+- `lights[].device` / `peripherals[].device` 决定实体挂哪台设备：缺省 = 宿主，`chassis` = 机身，
+  `periph:<vid>_<pid>` = 对应外设。外设设备同样 `via_device` 指向宿主
+- `peripherals[].label` 是设备卡片的短名（`AW558 鼠标` → `AW558`），缺省时用 `name`
 
 - `lights[].id` 全局唯一且稳定，用作实体 `unique_id` 的一部分，**不要随会话变化**
 - `lights[].kind` 决定这个灯能做什么，集成按它选色域：

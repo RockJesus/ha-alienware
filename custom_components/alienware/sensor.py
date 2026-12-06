@@ -88,7 +88,8 @@ class _BaseSensor(SensorEntity):
 
     @property
     def device_info(self):
-        return self.coordinator.device_info
+        # 温度、风扇转速都是宿主这台 Mac 的读数，不属于 Alienware 机身
+        return self.coordinator.host_info
 
     @property
     def available(self) -> bool:

@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from homeassistant.config_entries import ConfigEntry
@@ -17,6 +18,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .api import AlienwareApi
 from .const import CONF_TOKEN, DEFAULT_PORT, DOMAIN
 from .coordinator import AlienwareCoordinator
+from .prune import async_prune_orphans
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -47,7 +49,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
+
+    # 实体注册是异步落库的，setup 刚返回时新实体的 unique_id 可能还没进注册表；
+    # 等几秒再对账，否则会把「刚建好的」也当成多余的删掉。
+    entry.async_create_background_task(
+        hass,
+        _async_prune_later(hass, entry, coordinator),
+        "alienware prune orphans",
+    )
     return True
+
+
+async def _async_prune_later(
+    hass: HomeAssistant, entry: ConfigEntry, coordinator: AlienwareCoordinator
+) -> None:
+    await asyncio.sleep(5)
+    try:
+        async_prune_orphans(hass, entry, coordinator.data or {})
+    except Exception as err:  # noqa: BLE001 - 清理失败不该影响集成运行
+        _LOGGER.warning("清理多余实体失败：%s", err)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

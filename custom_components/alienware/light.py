@@ -106,7 +106,8 @@ class AlienwareLight(LightEntity):
 
     @property
     def device_info(self):
-        return self.coordinator.device_info
+        # 机身灯区归「Alienware 机身」，外设灯（AW558）归外设自己的设备卡
+        return self.coordinator.device_info_for(self._item)
 
     @property
     def available(self) -> bool:
