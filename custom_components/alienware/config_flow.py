@@ -150,7 +150,11 @@ class AlienwareConfigFlow(ConfigFlow, domain=DOMAIN):
         self.context["title_placeholders"] = {"name": name}
 
         if serial:
-            await self.async_set_unique_id(serial, raise_on_progress=False)
+            # raise_on_progress=True：同一台机器有线和无线两个网卡会各广播一次
+            # （Bonjour 是「每个接口一条记录」），HA 会收到两条 discovery。
+            # 序列号相同，所以第二条直接丢掉，只留一张「已发现」卡片；
+            # 关掉这个开关就会出现两张一模一样的卡，用户不知道该点哪个。
+            await self.async_set_unique_id(serial, raise_on_progress=True)
             # 已配置过就不再打扰用户，只把地址/端口悄悄改到新值——
             # 换 DHCP 租约、换网段后靠这一步自愈，不用删了重建。
             self._abort_if_unique_id_configured(
