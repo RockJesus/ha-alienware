@@ -27,6 +27,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from . import lightopts
 from .api import AlienwareError
 from .const import DOMAIN
 from .coordinator import AlienwareCoordinator
@@ -85,22 +86,12 @@ class _LightOptionSelect(CoordinatorEntity[AlienwareCoordinator], SelectEntity):
 
     @classmethod
     def scope_of(cls, item: dict[str, Any]) -> str | None:
-        """这条灯属于哪个作用域。没有 id 的条目直接跳过。"""
-        light_id = item.get("id")
-        if not light_id:
-            return None
-        if cls.scope_key is None:
-            return str(light_id)
-        value = item.get(cls.scope_key)
-        return str(value) if value else str(light_id)
+        """这条灯属于哪个作用域（分组规则见 lightopts，number 平台共用同一份）。"""
+        return lightopts.scope_of(item, cls.scope_key)
 
     @property
     def _members(self) -> list[dict[str, Any]]:
-        return [
-            item
-            for item in (self.coordinator.data or {}).get("lights", [])
-            if self.scope_of(item) == self._scope
-        ]
+        return lightopts.members_of(self.coordinator.data or {}, self._scope, self.scope_key)
 
     @property
     def _item(self) -> dict[str, Any]:
@@ -109,28 +100,11 @@ class _LightOptionSelect(CoordinatorEntity[AlienwareCoordinator], SelectEntity):
 
     @property
     def _payload_light_id(self) -> str:
-        """指令发给谁。分组作用域下优先挑聚合灯（整机灯），没有再退第一个成员。"""
-        members = self._members
-        for item in members:
-            if item.get("kind") == "group":
-                return str(item.get("id"))
-        return str(members[0].get("id")) if members else self._scope
+        return lightopts.payload_light_id(self._members, self._scope)
 
     @property
     def name(self) -> str:
-        # 灯实体叫「灯」，这里叫「灯 效果」；外设的灯名带了设备短名前缀时剥掉，
-        # 否则会变成「AW558 AW558 灯 效果」
-        item = self._item
-        if self.scope_key == "device" and len(self._members) > 1:
-            # 机身十几个灯区共用一个节奏，名字里带区名没意义，就叫「机身 节奏」
-            base = "机身"
-        else:
-            raw = str(item.get("name") or self._scope)
-            label = item.get("label")
-            if label and raw.startswith(str(label)):
-                raw = raw[len(str(label)):].strip() or raw
-            base = raw
-        return f"{base} {self.suffix}"
+        return f"{lightopts.base_name(self._item, self._members, self._scope, self.scope_key)} {self.suffix}"
 
     @property
     def device_info(self):
@@ -203,7 +177,7 @@ class AlienwareTempoSelect(_LightOptionSelect):
 
     # 档位对应的毫秒值，只用于乐观更新时的临时显示；真值由 2.5 秒后的
     # 校准读回来覆盖（机身的毫秒是连续可调的，4000/2500/1200 只是三个代表值）
-    _TEMPO_MS = {"慢": 4000, "中": 2500, "快": 1200}
+    _TEMPO_MS = lightopts.TEMPO_MS
 
     def patch_for(self, option: str) -> dict[str, Any]:
         return {self.current_key: option, "tempo_ms": self._TEMPO_MS.get(option)}

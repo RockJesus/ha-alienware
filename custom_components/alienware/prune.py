@@ -20,7 +20,7 @@ from homeassistant.helpers import entity_registry as er
 
 _LOGGER = logging.getLogger(__name__)
 
-_PLATFORM_DOMAINS = {"light", "select", "sensor", "binary_sensor"}
+_PLATFORM_DOMAINS = {"light", "select", "number", "sensor", "binary_sensor"}
 
 
 def _expected_unique_ids(data: dict[str, Any], serial: str) -> set[str]:
@@ -37,7 +37,10 @@ def _expected_unique_ids(data: dict[str, Any], serial: str) -> set[str]:
         # 节奏下拉：慢 / 中 / 快。按设备去重——机身那一颗是全场共用，
         # 所以唯一键用 device 而不是 light_id，13 个灯区只留一个实体
         if item.get("tempos"):
-            ids.add(f"{serial}_tempo_{str(item.get('device') or light_id)}")
+            scope = str(item.get("device") or light_id)
+            ids.add(f"{serial}_tempo_{scope}")
+            # 节奏毫秒：与下拉同作用域，一台设备一颗（v1.4.8 起）
+            ids.add(f"{serial}_tempo_ms_{scope}")
 
     climate = data.get("climate") or {}
     for key in climate:
