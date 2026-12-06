@@ -75,8 +75,14 @@ class AlienwareEffectSelect(SelectEntity):
 
     @property
     def name(self) -> str:
-        # 灯实体叫「键盘左」，这里叫「键盘左 效果」，两者在同一个设备下并排
-        return f"{self._item.get('name') or self._light_id} 效果"
+        # 灯实体叫「键盘左」，这里叫「键盘左 效果」，两者在同一个设备下并排。
+        # 外设的灯名带了设备短名前缀时要剥掉，否则会变成「AW558 AW558 灯 效果」
+        item = self._item
+        raw = str(item.get("name") or self._light_id)
+        label = item.get("label")
+        if label and raw.startswith(str(label)):
+            raw = raw[len(str(label)):].strip() or raw
+        return f"{raw} 效果"
 
     @property
     def device_info(self):

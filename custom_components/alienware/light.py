@@ -103,7 +103,16 @@ class AlienwareLight(LightEntity):
 
     @property
     def name(self) -> str:
-        return str(self._item.get("name") or self._light_id)
+        item = self._item
+        raw = str(item.get("name") or self._light_id)
+        # 实体已经挂在「AW558」这台设备下（has_entity_name），名字再带一遍设备名
+        # 就成了「AW558 AW558 灯」，所以把前缀剥掉
+        label = item.get("label")
+        if label and raw.startswith(str(label)):
+            stripped = raw[len(str(label)):].strip()
+            if stripped:
+                return stripped
+        return raw
 
     @property
     def device_info(self):
