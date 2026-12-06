@@ -17,7 +17,7 @@ Home Assistant 自定义集成：把 Alienware 笔记本的灯效、温度、风
 
 1. HACS → 集成 → 右上角菜单 → 自定义存储库
 2. 填 `https://github.com/RockJesus/ha-alienware`，类别选「集成」
-3. 搜索 **Alienware Lighting** 安装，重启 Home Assistant
+3. 搜索 **Alienware** 安装，重启 Home Assistant
 
 ### 手动
 
@@ -27,7 +27,7 @@ Home Assistant 自定义集成：把 Alienware 笔记本的灯效、温度、风
 
 AlienMAC 运行时会在局域网广播自己，装好集成后 **设置 → 设备与服务** 会直接出现「发现 AlienMAC」的卡片，点一下就进确认页——只需要决定要不要填令牌。
 
-手动添加也留着：设置 → 设备与服务 → 添加集成 → **Alienware Lighting**，填主机地址和端口。
+手动添加也留着：设置 → 设备与服务 → 添加集成 → **Alienware**，填主机地址和端口。
 
 如果 AlienMAC 里设了访问令牌，一并填入；留空表示不校验，只建议在可信内网这么用。
 

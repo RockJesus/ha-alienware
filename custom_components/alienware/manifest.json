@@ -1,6 +1,6 @@
 {
   "domain": "alienware",
-  "name": "Alienware Lighting",
+  "name": "Alienware",
   "codeowners": [
     "@RockJesus"
   ],
@@ -13,7 +13,7 @@
     "custom_components.alienware"
   ],
   "requirements": [],
-  "version": "1.2.1",
+  "version": "1.2.2",
   "zeroconf": [
     "_alienmac._tcp.local."
   ]
