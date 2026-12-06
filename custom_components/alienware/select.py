@@ -5,7 +5,11 @@ light 实体本身带 LightEntityFeature.EFFECT，但 HA 的灯卡片不一定�
 写自动化时要背 effect 字符串）。所以每盏灯单独配两个 select：
 
 - 「效果」：渐变 / 脉冲 / 呼吸 …，只要 App 报了 effects 就建
-- 「节奏」：慢 / 中 / 快，只要 App 报了 tempos 就建
+- 「节奏」：慢 / 中 / 快，按「设备」去重，一台设备只有一个
+
+为什么要按设备去重：机身 AlienFX 的节奏是一个全局寄存器，改任意一区等于改全场。
+如果每个灯区都挂一个节奏下拉，十三个下拉会互相打脸——动了 A 区，B 区也跟着变，
+看起来像 bug。所以机身只留一个「机身 节奏」，外设各留各的。
 
 这样仪表盘上直接挑，自动化里 select.select_option 就行，不用记字符串。
 宏键只吃亮度、电源键是开关，App 不给它们报这两个字段，自然不会建。
@@ -42,17 +46,15 @@ async def async_setup_entry(
     def _add_missing() -> None:
         new_entities = []
         for item in (coordinator.data or {}).get("lights", []):
-            light_id = item.get("id")
-            if not light_id:
-                continue
             for cls in (AlienwareEffectSelect, AlienwareTempoSelect):
-                if light_id in known[cls.kind]:
+                scope = cls.scope_of(item)
+                if not scope or scope in known[cls.kind]:
                     continue
                 # 没有对应数组就不建（老版 App 不报这些字段，宏键/电源键也不报）
                 if not item.get(cls.options_key):
                     continue
-                known[cls.kind].add(light_id)
-                new_entities.append(cls(coordinator, light_id))
+                known[cls.kind].add(scope)
+                new_entities.append(cls(coordinator, scope))
         if new_entities:
             async_add_entities(new_entities)
 
@@ -71,31 +73,64 @@ class _LightOptionSelect(CoordinatorEntity[AlienwareCoordinator], SelectEntity):
     current_key: ClassVar[str]      # App 报的当前值，如 "effect" / "tempo_title"
     payload_key: ClassVar[str]      # 回写给 App 的键名
     suffix: ClassVar[str]           # 实体名后缀，如「效果」
+    # None=每盏灯一个实体；"device"=同一设备只建一个（节奏这种全局参数用）
+    scope_key: ClassVar[str | None] = None
     _attr_has_entity_name = True
 
-    def __init__(self, coordinator: AlienwareCoordinator, light_id: str) -> None:
+    def __init__(self, coordinator: AlienwareCoordinator, scope: str) -> None:
         super().__init__(coordinator)
-        self._light_id = light_id
+        self._scope = scope
         serial = (coordinator.data or {}).get("serial") or coordinator.entry.entry_id
-        self._attr_unique_id = f"{serial}_{self.kind}_{light_id}"
+        self._attr_unique_id = f"{serial}_{self.kind}_{scope}"
+
+    @classmethod
+    def scope_of(cls, item: dict[str, Any]) -> str | None:
+        """这条灯属于哪个作用域。没有 id 的条目直接跳过。"""
+        light_id = item.get("id")
+        if not light_id:
+            return None
+        if cls.scope_key is None:
+            return str(light_id)
+        value = item.get(cls.scope_key)
+        return str(value) if value else str(light_id)
+
+    @property
+    def _members(self) -> list[dict[str, Any]]:
+        return [
+            item
+            for item in (self.coordinator.data or {}).get("lights", [])
+            if self.scope_of(item) == self._scope
+        ]
 
     @property
     def _item(self) -> dict[str, Any]:
-        for item in (self.coordinator.data or {}).get("lights", []):
-            if item.get("id") == self._light_id:
-                return item
-        return {}
+        members = self._members
+        return members[0] if members else {}
+
+    @property
+    def _payload_light_id(self) -> str:
+        """指令发给谁。分组作用域下优先挑聚合灯（整机灯），没有再退第一个成员。"""
+        members = self._members
+        for item in members:
+            if item.get("kind") == "group":
+                return str(item.get("id"))
+        return str(members[0].get("id")) if members else self._scope
 
     @property
     def name(self) -> str:
         # 灯实体叫「灯」，这里叫「灯 效果」；外设的灯名带了设备短名前缀时剥掉，
         # 否则会变成「AW558 AW558 灯 效果」
         item = self._item
-        raw = str(item.get("name") or self._light_id)
-        label = item.get("label")
-        if label and raw.startswith(str(label)):
-            raw = raw[len(str(label)):].strip() or raw
-        return f"{raw} {self.suffix}"
+        if self.scope_key == "device" and len(self._members) > 1:
+            # 机身十几个灯区共用一个节奏，名字里带区名没意义，就叫「机身 节奏」
+            base = "机身"
+        else:
+            raw = str(item.get("name") or self._scope)
+            label = item.get("label")
+            if label and raw.startswith(str(label)):
+                raw = raw[len(str(label)):].strip() or raw
+            base = raw
+        return f"{base} {self.suffix}"
 
     @property
     def device_info(self):
@@ -119,14 +154,19 @@ class _LightOptionSelect(CoordinatorEntity[AlienwareCoordinator], SelectEntity):
     async def async_select_option(self, option: str) -> None:
         try:
             await self.coordinator.api.async_set_light(
-                self._light_id, {self.payload_key: option}
+                self._payload_light_id, {self.payload_key: option}
             )
         except AlienwareError as err:
             raise HomeAssistantError(f"设置{self.suffix}失败：{err}") from err
         # 不等回读：App 要跟硬件握手，先把目标值写进本地数据，界面立刻跟手
-        self.coordinator.async_apply_light_patch(
-            self._light_id, {self.current_key: option}
-        )
+        # 分组参数（机身节奏）改的是全场，本地数据也要跟着全场改，否则同设备的
+        # 其它灯区回读时还是旧档位，下一次轮询前界面会闪一下
+        for member in self._members or [{}]:
+            light_id = member.get("id")
+            if light_id:
+                self.coordinator.async_apply_light_patch(
+                    str(light_id), {self.current_key: option}
+                )
 
 
 class AlienwareEffectSelect(_LightOptionSelect):
@@ -151,4 +191,17 @@ class AlienwareTempoSelect(_LightOptionSelect):
     current_key = "tempo_title"
     payload_key = "tempo"
     suffix = "节奏"
+    scope_key = "device"
     _attr_icon = "mdi:speedometer"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """把毫秒值摊出来，自动化里要的是数不是中文档位。"""
+        item = self._item
+        attrs: dict[str, Any] = {
+            "tempo_ms": item.get("tempo_ms"),
+            "applies_to": f"{len(self._members)} 个灯区（改一个等于改全部）"
+            if len(self._members) > 1
+            else str(item.get("name") or ""),
+        }
+        return attrs

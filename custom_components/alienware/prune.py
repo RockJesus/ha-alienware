@@ -34,9 +34,10 @@ def _expected_unique_ids(data: dict[str, Any], serial: str) -> set[str]:
         # 效果下拉：凡是有 effects 的灯都有一颗（含 group 与外设灯）
         if item.get("effects"):
             ids.add(f"{serial}_effect_{light_id}")
-        # 节奏下拉：慢 / 中 / 快，同样按「App 有没有报 tempos」判定
+        # 节奏下拉：慢 / 中 / 快。按设备去重——机身那一颗是全场共用，
+        # 所以唯一键用 device 而不是 light_id，13 个灯区只留一个实体
         if item.get("tempos"):
-            ids.add(f"{serial}_tempo_{light_id}")
+            ids.add(f"{serial}_tempo_{str(item.get('device') or light_id)}")
 
     climate = data.get("climate") or {}
     for key in climate:

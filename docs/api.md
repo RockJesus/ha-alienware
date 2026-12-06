@@ -166,6 +166,7 @@
 - `lights[].effects` 是设备真实支持的灯效，可为空数组（不支持灯效的设备）；集成按它生成每个灯区的效果下拉
 - `lights[].tempo` 是节奏原始值：机身灯区为毫秒（100–20000，AlienFX 全局寄存器），外设灯为官方 BacklitTempo 档位（0=慢 1=中 2=快）
 - `lights[].tempo_title` 是把 `tempo` 折成 `tempos` 里的档位后的当前值，集成用它显示节奏下拉
+- `lights[].tempo_ms` 是统一到毫秒的节奏值：机身原样，外设按 4000/2500/1200 折算，自动化里直接读这个
 - `lights[].tempos` 是可选的节奏档位（当前恒为 `["慢","中","快"]`），没这个键就不生成节奏实体
 - `climate` 按「键存在才建实体」：某机型读不到的温区**不要出现这个键**，集成就不会建那个实体。GPU 温度在 SMC 没 `TG*` 键的机型上改从显卡驱动（`IOAccelerator.PerformanceStatistics["Temperature(C)"]`）读，读到才有 `gpu`
 - `climate_source` 每格温度实际读的键名（SMC 键或 `NVAccel·Temperature`），集成挂在温度实体的属性里
