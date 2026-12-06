@@ -21,6 +21,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .api import AlienwareError
 from .const import DOMAIN
@@ -56,12 +57,14 @@ async def async_setup_entry(
     entry.async_on_unload(coordinator.async_add_listener(_add_missing))
 
 
-class AlienwareEffectSelect(SelectEntity):
+class AlienwareEffectSelect(CoordinatorEntity[AlienwareCoordinator], SelectEntity):
+    """同 light：跟着协调器走，灯那边改效果时这里的下拉也要跟着回显。"""
+
     _attr_has_entity_name = True
     _attr_icon = "mdi:animation-play"
 
     def __init__(self, coordinator: AlienwareCoordinator, light_id: str) -> None:
-        self.coordinator = coordinator
+        super().__init__(coordinator)
         self._light_id = light_id
         serial = (coordinator.data or {}).get("serial") or coordinator.entry.entry_id
         self._attr_unique_id = f"{serial}_effect_{light_id}"
