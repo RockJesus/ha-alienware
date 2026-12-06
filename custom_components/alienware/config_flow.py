@@ -1,7 +1,8 @@
 """配置流程。
 
-只问三样东西：地址、端口、可选令牌。端口给了默认值，用户直接回车就行，
-所以同一个网段里多台机器只要改地址就能一台一条配置。
+两条入口：zeroconf 自动发现（首选）和手动填写地址。
+发现这条路的目的是「App 一开，HA 就弹出卡片」，用户只需要决定要不要填令牌；
+手动那条留给 App 广播被交换机/防火墙挡掉的网络。
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
 from .api import (
     AlienwareApi,
@@ -24,11 +26,17 @@ from .api import (
     AlienwareError,
 )
 from .const import (
+    API_VERSION,
     CONF_TOKEN,
     DEFAULT_PORT,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     MIN_SCAN_INTERVAL,
+    TXT_API,
+    TXT_AUTH,
+    TXT_MODEL,
+    TXT_NAME,
+    TXT_SERIAL,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -42,6 +50,30 @@ STEP_USER_SCHEMA = vol.Schema(
         vol.Optional(CONF_TOKEN, default=""): str,
     }
 )
+
+
+def _txt(properties: dict[str, Any], key: str) -> str:
+    """读一条 TXT 记录。zeroconf 会把无值的键给成 None、把非 ASCII 给成 bytes。"""
+    raw = properties.get(key)
+    if raw is None:
+        return ""
+    if isinstance(raw, (bytes, bytearray)):
+        raw = raw.decode("utf-8", "ignore")
+    return str(raw).strip()
+
+
+def _pick_host(info: ZeroconfServiceInfo) -> str | None:
+    """优先用 IPv4 地址。
+
+    HA 给的是地址列表，双栈网络里如果先用 IPv6，碰到 HA 容器只映射了 IPv4
+    就会连不上，而用户完全看不出原因。IPv4 拿不到才退回 IPv6 / 主机名。
+    """
+    for ip in info.ip_addresses or []:
+        if ip.version == 4:
+            return str(ip)
+    if info.ip_addresses:
+        return str(info.ip_addresses[0])
+    return info.host or None
 
 
 async def _probe(hass, host: str, port: int, token: str) -> dict[str, Any] | str:
@@ -64,6 +96,113 @@ async def _probe(hass, host: str, port: int, token: str) -> dict[str, Any] | str
 
 class AlienwareConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
+
+    def __init__(self) -> None:
+        """保存发现到的信息，供确认步骤使用。"""
+        self._discovered: dict[str, Any] = {}
+
+    async def async_step_zeroconf(
+        self, discovery_info: ZeroconfServiceInfo
+    ) -> FlowResult:
+        """AlienMAC 广播 _alienmac._tcp 时走到这里。
+
+        TXT 里带了 serial 才能唯一识别一台机器；没有 serial 说明对面是旧版
+        App，这时不设 unique_id，等确认步骤真正探到序列号再设，
+        否则会先占用一个 host:port 型的假 ID，后续手动添加就会撞车。
+        """
+        host = _pick_host(discovery_info)
+        if not host:
+            return self.async_abort(reason="cannot_connect")
+
+        port = discovery_info.port or DEFAULT_PORT
+        props = discovery_info.properties or {}
+
+        api_raw = _txt(props, TXT_API)
+        if api_raw:
+            try:
+                api_ver = int(api_raw)
+            except ValueError:
+                api_ver = None
+            if api_ver is not None and api_ver != API_VERSION:
+                # 宁可拒绝也不要连上去之后字段对不上，症状会更难查
+                return self.async_abort(reason="incompatible_api")
+
+        name = _txt(props, TXT_NAME) or discovery_info.name.split(".")[0]
+        model = _txt(props, TXT_MODEL)
+        serial = _txt(props, TXT_SERIAL)
+        needs_auth = _txt(props, TXT_AUTH).lower() in {"1", "true", "yes", "on"}
+
+        self._discovered = {
+            "host": host,
+            "port": port,
+            "name": name,
+            "model": model,
+            "serial": serial,
+            "needs_auth": needs_auth,
+        }
+        self.context["title_placeholders"] = {"name": name}
+
+        if serial:
+            await self.async_set_unique_id(serial, raise_on_progress=False)
+            # 已配置过就不再打扰用户，只把地址/端口悄悄改到新值——
+            # 换 DHCP 租约、换网段后靠这一步自愈，不用删了重建。
+            self._abort_if_unique_id_configured(
+                updates={CONF_HOST: host, CONF_PORT: port}
+            )
+
+        return await self.async_step_zeroconf_confirm()
+
+    async def async_step_zeroconf_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """发现卡片点「配置」后的确认页：只问令牌。"""
+        if not self._discovered:
+            return self.async_abort(reason="cannot_connect")
+
+        errors: dict[str, str] = {}
+        info = self._discovered
+
+        if user_input is not None:
+            token = (user_input.get(CONF_TOKEN) or "").strip()
+            result = await _probe(self.hass, info["host"], info["port"], token)
+            if isinstance(result, str):
+                errors["base"] = result
+            else:
+                serial = str(result.get("serial") or "")
+                if serial and not info["serial"]:
+                    await self.async_set_unique_id(serial)
+                    self._abort_if_unique_id_configured(
+                        updates={CONF_HOST: info["host"], CONF_PORT: info["port"]}
+                    )
+
+                title = (
+                    str(result.get("name") or "")
+                    or info["model"]
+                    or info["name"]
+                    or info["host"]
+                )
+                return self.async_create_entry(
+                    title=title,
+                    data={
+                        CONF_HOST: info["host"],
+                        CONF_PORT: info["port"],
+                        CONF_TOKEN: token,
+                    },
+                )
+
+        schema = vol.Schema(
+            {vol.Optional(CONF_TOKEN, default=""): str},
+        )
+        return self.async_show_form(
+            step_id="zeroconf_confirm",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={
+                "name": info["name"],
+                "host": info["host"],
+                "port": str(info["port"]),
+            },
+        )
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None

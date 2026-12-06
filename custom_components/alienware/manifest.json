@@ -1,13 +1,20 @@
 {
   "domain": "alienware",
   "name": "Alienware Lighting",
-  "codeowners": ["@RockJesus"],
+  "codeowners": [
+    "@RockJesus"
+  ],
   "config_flow": true,
   "documentation": "https://github.com/RockJesus/ha-alienware",
   "integration_type": "hub",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/RockJesus/ha-alienware/issues",
-  "loggers": ["custom_components.alienware"],
+  "loggers": [
+    "custom_components.alienware"
+  ],
   "requirements": [],
-  "version": "1.0.0"
+  "version": "1.0.1",
+  "zeroconf": [
+    "_alienmac._tcp.local."
+  ]
 }

@@ -7,8 +7,9 @@ Home Assistant 自定义集成：把 Alienware 笔记本的灯效、温度、风
 ## 前置条件
 
 - AlienMAC **2.26.0 及以上**，在「设置 → 接入 Home Assistant → 本地接口」里打开服务
-- Home Assistant 与 AlienMAC 在同一网段，能直连那个端口（默认 `18711`）
+- Home Assistant 与 AlienMAC 在同一网段，能直连那个端口（默认 `8899`）
 - 不需要 MQTT broker
+- 局域网能通 mDNS（组播 5353/udp）：靠它自动发现，走不了也能手动填 IP
 
 ## 安装
 
@@ -24,11 +25,15 @@ Home Assistant 自定义集成：把 Alienware 笔记本的灯效、温度、风
 
 ## 添加
 
-设置 → 设备与服务 → 添加集成 → **Alienware Lighting**，填主机地址和端口。
+AlienMAC 运行时会在局域网广播自己，装好集成后 **设置 → 设备与服务** 会直接出现「发现 AlienMAC」的卡片，点一下就进确认页——只需要决定要不要填令牌。
+
+手动添加也留着：设置 → 设备与服务 → 添加集成 → **Alienware Lighting**，填主机地址和端口。
 
 如果 AlienMAC 里设了访问令牌，一并填入；留空表示不校验，只建议在可信内网这么用。
 
 同一网段有多台 Alienware 时，每台加一条配置即可，实体靠设备序列号区分，不会互相覆盖。
+
+换 IP 之后不用删了重建：AlienMAC 再被广播到时，集成会把配置里的地址悄悄改到新值。
 
 ## 会生成哪些实体
 

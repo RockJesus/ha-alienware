@@ -9,6 +9,13 @@
           "port": "端口",
           "token": "访问令牌（可选）"
         }
+      },
+      "zeroconf_confirm": {
+        "title": "发现 {name}",
+        "description": "在局域网里发现了 {name}（{host}:{port}）。AlienMAC 开了令牌校验就在这里填，没开直接提交。",
+        "data": {
+          "token": "访问令牌（可选）"
+        }
       }
     },
     "error": {
@@ -18,7 +25,9 @@
       "unknown": "未预期的错误，详见日志。"
     },
     "abort": {
-      "already_configured": "这台机器已经添加过了。"
+      "already_configured": "这台机器已经添加过了。",
+      "cannot_connect": "没拿到可用地址，请改用「手动添加」填 IP。",
+      "incompatible_api": "这台 AlienMAC 的接口版本和集成对不上，把两边都升到最新再试。"
     }
   },
   "options": {
