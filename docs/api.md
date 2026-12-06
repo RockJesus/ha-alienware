@@ -20,26 +20,48 @@
   "model": "Alienware 17 R4",
   "serial": "ABC1234",
   "app": "AlienMAC",
-  "app_version": "2.26.0",
+  "app_version": "2.27.0",
   "api_version": 1,
   "lights": [
     {
-      "id": "keyboard",
-      "name": "键盘",
+      "id": "zone_kb_left",
+      "name": "键盘左",
+      "zone": 8,
+      "kind": "rgb",
       "on": true,
       "brightness": 80,
       "rgb": [0, 240, 255],
-      "effect": "static",
-      "effects": ["static", "breathing", "pulse", "spectrum"]
+      "effect": "常亮",
+      "effects": ["常亮", "呼吸", "脉冲", "光谱", "光波", "扫描", "渐变"]
+    },
+    {
+      "id": "zone_macro_keys",
+      "name": "宏键（仅亮度）",
+      "zone": 16384,
+      "kind": "brightness",
+      "on": true,
+      "brightness": 80,
+      "rgb": [0, 240, 255]
+    },
+    {
+      "id": "keyboard",
+      "name": "键盘灯",
+      "kind": "group",
+      "on": true,
+      "brightness": 80,
+      "rgb": [0, 240, 255],
+      "effect": "常亮",
+      "effects": ["常亮", "呼吸", "脉冲", "光谱", "光波", "扫描", "渐变"]
     },
     {
       "id": "periph_aw558",
       "name": "AW558 鼠标",
+      "kind": "group",
       "on": true,
       "brightness": 60,
       "rgb": [0, 240, 255],
-      "effect": "breathing",
-      "effects": ["morph", "pulse", "color", "breathing", "spectrum", "fireworks", "defaultBlue", "rotary"]
+      "effect": "呼吸 Breathing",
+      "effects": ["Morph", "Pulse", "Color", "Breathing", "Spectrum"]
     }
   ],
   "climate": {
@@ -67,11 +89,38 @@
 字段说明：
 
 - `lights[].id` 全局唯一且稳定，用作实体 `unique_id` 的一部分，**不要随会话变化**
-- `lights[].brightness` 为 0–100 整数，0 视为关灯
+- `lights[].kind` 决定这个灯能做什么，集成按它选色域：
+
+  | kind | 含义 | HA 色域 |
+  | --- | --- | --- |
+  | `rgb` | 真能下发颜色的硬件灯区 | `rgb` + 灯效列表 |
+  | `brightness` | 宏键，官方只支持亮度 | `brightness` |
+  | `switch` | 电源键，映射 App 里的灯效开关 | `onoff` |
+  | `group` | 聚合灯（整机 / 键盘 / 外设），向下兼容旧实体 | `rgb` |
+
+- 13 个灯区的固定 id（顺序即物理位置：顶盖 → 电源/宏键 → 键盘 → 触摸板 → 灯带）：
+
+  | id | 名称 | kind |
+  | --- | --- | --- |
+  | `zone_alien_head` | 顶盖头像 | rgb |
+  | `zone_screen_logo` | 屏幕 Logo | rgb |
+  | `zone_power_button` | 电源按钮 | switch |
+  | `zone_macro_keys` | 宏键（仅亮度） | brightness |
+  | `zone_kb_left` | 键盘左 | rgb |
+  | `zone_kb_mid_left` | 键盘中左 | rgb |
+  | `zone_kb_mid_right` | 键盘中右 | rgb |
+  | `zone_kb_right` | 键盘右 | rgb |
+  | `zone_touchpad` | 触摸板 | rgb |
+  | `zone_tron_left` | 左侧灯带 | rgb |
+  | `zone_tron_right` | 右侧灯带 | rgb |
+  | `zone_lcd_left` | 屏下左灯条 | rgb |
+  | `zone_lcd_right` | 屏下右灯条 | rgb |
+
+- `lights[].brightness` 为 0–100 整数，0 视为关灯。**亮度是硬件全局寄存器**（AlienFX 没有分区亮度），调任何一个灯区的亮度，所有灯区会一起变
 - `lights[].rgb` 为 0–255 三元组
 - `lights[].effect` 必须是 `effects` 里的某个值
 - `lights[].effects` 是设备真实支持的灯效，可为空数组（不支持灯效的设备）
-- `climate` 里读不到的温区给 `null`，**不要省略键**以外的语义；集成按「键存在才建实体」，所以某机型没有的温区直接不要出现这个键
+- `climate` 按「键存在才建实体」：某机型读不到的温区**不要出现这个键**，集成就不会建那个实体。GPU 温度在 SMC 没 `TG*` 键的机型上改从显卡驱动（`IOAccelerator.PerformanceStatistics["Temperature(C)"]`）读，读到才有 `gpu`
 - `fans[].index` 从 1 开始；`max_rpm` 用于算负载百分比，没有就给 `null`
 - `peripherals` 只用于连接状态，不产生可控实体
 
@@ -85,6 +134,10 @@
 
 - 全部字段可选
 - `on: false` 表示关灯，其余字段可省略
+- 对 `zone_*` 下发颜色/灯效**只刷这一个灯区**；下发给 `keyboard` / `chassis` 才是整片刷新
+- `brightness` 无论发给哪个灯区，都是全局亮度（硬件只有一条亮度寄存器）
+- `zone_power_button` 只接受 `on`，控制的是 App 里「灯效跟随灯区」开关；17 R4 官方灯表里没有它的可寻址灯
+- `zone_macro_keys` 只认 `brightness` 和 `on`，颜色字段会被忽略
 - 返回 `200` 与最新状态片段；字段非法返回 `400`，令牌错误返回 `401`
 - 下发失败（硬件忙、外设已拔）返回 `409`，错误体 `{"error": "..."}`
 

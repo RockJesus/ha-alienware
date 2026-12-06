@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, Mapping
 
 import voluptuous as vol
 
@@ -100,6 +100,7 @@ class AlienwareConfigFlow(ConfigFlow, domain=DOMAIN):
     def __init__(self) -> None:
         """保存发现到的信息，供确认步骤使用。"""
         self._discovered: dict[str, Any] = {}
+        self._reauth_entry_id: str | None = None
 
     async def async_step_zeroconf(
         self, discovery_info: ZeroconfServiceInfo
@@ -236,6 +237,58 @@ class AlienwareConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
+    # ---- 重新验证（令牌被换掉时） ----
+
+    async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> FlowResult:
+        """coordinator 撞上 401 时 HA 会把用户送到这里。
+
+        这里只做一件事：让用户填新令牌并验证通过。地址和端口不动——
+        要改地址请走「配置 → 选项」，那是另一种意图。
+        """
+        self._reauth_entry_id = self.context.get("entry_id")
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        entry = self._entry()
+        if entry is None:
+            return self.async_abort(reason="cannot_connect")
+
+        errors: dict[str, str] = {}
+        host = entry.data[CONF_HOST]
+        port = entry.data.get(CONF_PORT, DEFAULT_PORT)
+
+        if user_input is not None:
+            token = (user_input.get(CONF_TOKEN) or "").strip()
+            result = await _probe(self.hass, host, port, token)
+            if isinstance(result, str):
+                errors["base"] = result
+            else:
+                # 只改令牌，条目 id / 实体都保留；保存后自动重载
+                return self.async_update_reload_and_abort(
+                    entry, data_updates={CONF_TOKEN: token}
+                )
+
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=vol.Schema({vol.Optional(CONF_TOKEN, default=""): str}),
+            errors=errors,
+            description_placeholders={
+                "host": host,
+                "port": str(port),
+                "name": entry.title,
+            },
+        )
+
+    def _entry(self) -> ConfigEntry | None:
+        entry_id = getattr(self, "_reauth_entry_id", None)
+        if not entry_id:
+            entry_id = self.context.get("entry_id")
+        if not entry_id:
+            return None
+        return self.hass.config_entries.async_get_entry(entry_id)
+
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
@@ -249,21 +302,36 @@ class AlienwareOptionsFlow(OptionsFlow):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
+        """改地址 / 端口 / 令牌 / 轮询间隔，四样都在这里，不用删条目重建。"""
         errors: dict[str, str] = {}
 
         if user_input is not None:
+            host = user_input[CONF_HOST].strip()
+            port = user_input[CONF_PORT]
             token = (user_input.get(CONF_TOKEN) or "").strip()
-            result = await _probe(
-                self.hass,
-                self._entry.data[CONF_HOST],
-                self._entry.data.get(CONF_PORT, DEFAULT_PORT),
-                token,
+            old = self._entry.data
+
+            # 连接三要素一个都没动就别探活了：AlienMAC 关着机（睡前改间隔）时
+            # 也能保存成功，这比为了省一次请求把用户卡在「连不上」里强。
+            changed = (
+                host != old.get(CONF_HOST)
+                or port != old.get(CONF_PORT, DEFAULT_PORT)
+                or token != old.get(CONF_TOKEN, "")
             )
-            if isinstance(result, str):
-                errors["base"] = result
-            else:
+            if changed:
+                result = await _probe(self.hass, host, port, token)
+                if isinstance(result, str):
+                    errors["base"] = result
+
+            if not errors:
                 self.hass.config_entries.async_update_entry(
-                    self._entry, data={**self._entry.data, CONF_TOKEN: token}
+                    self._entry,
+                    data={
+                        **old,
+                        CONF_HOST: host,
+                        CONF_PORT: port,
+                        CONF_TOKEN: token,
+                    },
                 )
                 return self.async_create_entry(
                     data={"scan_interval": user_input["scan_interval"]}
@@ -271,6 +339,13 @@ class AlienwareOptionsFlow(OptionsFlow):
 
         schema = vol.Schema(
             {
+                vol.Optional(
+                    CONF_HOST, default=self._entry.data.get(CONF_HOST, "")
+                ): str,
+                vol.Optional(
+                    CONF_PORT,
+                    default=self._entry.data.get(CONF_PORT, DEFAULT_PORT),
+                ): vol.All(vol.Coerce(int), vol.Range(min=1, max=65535)),
                 vol.Optional(
                     CONF_TOKEN, default=self._entry.data.get(CONF_TOKEN, "")
                 ): str,

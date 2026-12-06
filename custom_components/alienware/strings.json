@@ -16,6 +16,13 @@
         "data": {
           "token": "访问令牌（可选）"
         }
+      },
+      "reauth_confirm": {
+        "title": "重新验证 {name}",
+        "description": "AlienMAC（{host}:{port}）拒绝了当前访问令牌，通常是因为在 App 里重新生成过。填一次新令牌就能恢复，实体 ID 和已有的自动化都不会受影响。",
+        "data": {
+          "token": "新的访问令牌"
+        }
       }
     },
     "error": {
@@ -27,15 +34,18 @@
     "abort": {
       "already_configured": "这台机器已经添加过了。",
       "cannot_connect": "没拿到可用地址，请改用「手动添加」填 IP。",
-      "incompatible_api": "这台 AlienMAC 的接口版本和集成对不上，把两边都升到最新再试。"
+      "incompatible_api": "这台 AlienMAC 的接口版本和集成对不上，把两边都升到最新再试。",
+      "reauth_successful": "令牌已更新。"
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "AlienMAC 选项",
-        "description": "改令牌或轮询间隔。间隔越小越实时，但会频繁读 SMC。",
+        "description": "改地址、端口、令牌或轮询间隔。只有地址/端口/令牌真的变了才会测一次连通；只改间隔时 App 关着机也能保存。",
         "data": {
+          "host": "主机地址",
+          "port": "端口",
           "token": "访问令牌（可选）",
           "scan_interval": "轮询间隔（秒）"
         }

@@ -16,6 +16,13 @@
         "data": {
           "token": "Access token (optional)"
         }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate {name}",
+        "description": "AlienMAC at {host}:{port} rejected the current access token, usually because it was regenerated in the app. Enter the new token to recover; entity IDs and automations stay intact.",
+        "data": {
+          "token": "New access token"
+        }
       }
     },
     "error": {
@@ -27,15 +34,18 @@
     "abort": {
       "already_configured": "This machine is already configured.",
       "cannot_connect": "No usable address was advertised. Add it manually with the IP instead.",
-      "incompatible_api": "This AlienMAC speaks a different API version. Update both sides."
+      "incompatible_api": "This AlienMAC speaks a different API version. Update both sides.",
+      "reauth_successful": "Token updated."
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "AlienMAC options",
-        "description": "Change the token or the polling interval. Shorter intervals feel snappier but read the SMC more often.",
+        "description": "Change the address, port, token or polling interval. Connectivity is only tested when the address, port or token actually changed.",
         "data": {
+          "host": "Host",
+          "port": "Port",
           "token": "Access token (optional)",
           "scan_interval": "Polling interval (s)"
         }

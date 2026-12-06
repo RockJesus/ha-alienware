@@ -39,6 +39,10 @@ class AlienwareCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             return await self.api.async_get_state()
         except AlienwareAuthError as err:
+            # 令牌被换掉（App 里重新生成）时直接把用户带到「重新验证」，
+            # 填一次新令牌就恢复。不这样做的话，用户只能删条目重建，
+            # 而重建会把 entity_id 和已经写好的自动化全弄丢。
+            self.entry.async_start_reauth(self.hass)
             raise UpdateFailed(f"令牌被拒绝：{err}") from err
         except AlienwareConnectionError as err:
             raise UpdateFailed(f"连不上 AlienMAC：{err}") from err

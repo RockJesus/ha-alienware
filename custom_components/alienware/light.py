@@ -55,9 +55,6 @@ async def async_setup_entry(
 
 class AlienwareLight(LightEntity):
     _attr_has_entity_name = True
-    _attr_supported_color_modes = {ColorMode.RGB}
-    _attr_color_mode = ColorMode.RGB
-    _attr_supported_features = LightEntityFeature.EFFECT
     _attr_assumed_state = False
 
     def __init__(self, coordinator: AlienwareCoordinator, light_id: str) -> None:
@@ -74,6 +71,35 @@ class AlienwareLight(LightEntity):
                 return item
         return {}
 
+    # App 的 kind 决定这个灯能做什么：
+    #   rgb        —— 11 盏真能下发颜色的硬件灯
+    #   brightness —— 宏键，官方只支持亮度（颜色无处下发）
+    #   switch     —— 电源键，映射的是 App 里的灯效开关，不是可调光灯
+    # 硬把宏键做成 RGB 灯，用户调色会静默失败，比少一个色轮难受得多。
+    @property
+    def _kind(self) -> str:
+        return str(self._item.get("kind") or "rgb")
+
+    @property
+    def color_mode(self) -> ColorMode:
+        if self._kind == "switch":
+            return ColorMode.ONOFF
+        if self._kind == "brightness":
+            return ColorMode.BRIGHTNESS
+        return ColorMode.RGB
+
+    @property
+    def supported_color_modes(self) -> set[ColorMode]:
+        return {self.color_mode}
+
+    @property
+    def supported_features(self) -> LightEntityFeature:
+        return (
+            LightEntityFeature.EFFECT
+            if self._kind == "rgb"
+            else LightEntityFeature(0)
+        )
+
     @property
     def name(self) -> str:
         return str(self._item.get("name") or self._light_id)
@@ -88,20 +114,29 @@ class AlienwareLight(LightEntity):
 
     @property
     def effect_list(self) -> list[str] | None:
+        if self._kind != "rgb":
+            return None
         effects = self._item.get("effects")
         return list(effects) if effects else None
 
     @property
     def effect(self) -> str | None:
+        if self._kind != "rgb":
+            return None
         return self._item.get("effect")
 
     @property
     def is_on(self) -> bool:
         item = self._item
+        if self._kind == "switch":
+            return bool(item.get("on"))
         return bool(item.get("on")) and int(item.get("brightness") or 0) > 0
 
     @property
     def brightness(self) -> int | None:
+        # ONOFF 灯不能报亮度，否则 HA 会持续警告色域不支持
+        if self._kind == "switch":
+            return None
         pct = self._item.get("brightness")
         if pct is None:
             return None
@@ -109,6 +144,8 @@ class AlienwareLight(LightEntity):
 
     @property
     def rgb_color(self) -> tuple[int, int, int] | None:
+        if self._kind != "rgb":
+            return None
         rgb = self._item.get("rgb")
         if not rgb or len(rgb) != 3:
             return None
