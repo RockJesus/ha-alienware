@@ -36,7 +36,8 @@ TXT_AUTH = "auth"
 MANUFACTURER = "Alienware"
 
 # 温度项的中文名。AlienMAC 在某些机型上读不到 GPU / 内存温区，
-# 那种情况下字段为 null，实体照样建但显示未知，用户能做自动化判断。
+# 那时 climate 里干脆没有这个键，集成也就不建实体（建一只永远未知的更难解释）；
+# 缺失原因由 App 的 climate_missing 带过来，落成一个诊断实体。
 CLIMATE_KEYS = {
     "cpu": "CPU 温度",
     "gpu": "GPU 温度",

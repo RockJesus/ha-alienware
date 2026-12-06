@@ -16,7 +16,7 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import UnitOfTemperature
+from homeassistant.const import EntityCategory, UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -48,6 +48,19 @@ async def async_setup_entry(
                 continue
             known.add(uid)
             new_entities.append(AlienwareTemperature(coordinator, key, label))
+
+        # 缺的那几格不建温度实体，但把原因建成诊断实体：
+        # 用户看到「没有 GPU 温度」时能自己判断是机型不暴露，而不是集成坏了。
+        for key, reason in (data.get("climate_missing") or {}).items():
+            if key in climate:
+                continue
+            uid = f"temp_{key}_note"
+            if uid in known:
+                continue
+            known.add(uid)
+            new_entities.append(
+                AlienwareClimateNote(coordinator, key, CLIMATE_KEYS.get(key, key))
+            )
 
         for fan in data.get("fans") or []:
             index = fan.get("index")
@@ -105,6 +118,37 @@ class AlienwareTemperature(_BaseSensor):
             return round(float(value), 1)
         except (TypeError, ValueError):
             return None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        # 这个数是从哪读的（SMC 键名，或显卡驱动的 NVAccel·Temperature）。
+        # Intel 机器 SMC 里根本没有 GPU 温度，用户问「凭什么不是 SMC」时这行就是答案。
+        source = ((self.coordinator.data or {}).get("climate_source") or {}).get(self._key)
+        return {"source": source} if source else {}
+
+
+class AlienwareClimateNote(_BaseSensor):
+    """某一格温度为什么没有值的说明。"""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:help-circle-outline"
+
+    def __init__(
+        self, coordinator: AlienwareCoordinator, key: str, label: str
+    ) -> None:
+        super().__init__(coordinator)
+        self._key = key
+        self._attr_name = f"{label} 不可用原因"
+        self._attr_unique_id = f"{self._serial}_temp_{key}_note"
+
+    @property
+    def native_value(self) -> str | None:
+        data = self.coordinator.data or {}
+        # 这台机器后来开始报了（比如换了机型、装了别的驱动），
+        # 说明就撤掉，别留一句已经不成立的解释
+        if self._key in (data.get("climate") or {}):
+            return None
+        return ((data.get("climate_missing") or {}).get(self._key))
 
 
 class AlienwareFanSpeed(_BaseSensor):

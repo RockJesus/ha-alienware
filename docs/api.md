@@ -66,9 +66,14 @@
   ],
   "climate": {
     "cpu": 62.1,
-    "gpu": null,
-    "enclosure": 39.5,
-    "memory": null
+    "enclosure": 39.5
+  },
+  "climate_source": {
+    "cpu": "TC0C"
+  },
+  "climate_missing": {
+    "gpu": "SMC 里没有 TG* 系列键，IOAccelerator 也没暴露温度（核显机型常见）",
+    "memory": "SMC 未暴露内存邻近温度键（多数 iMac 都这样）"
   },
   "fans": [
     { "index": 1, "rpm": 2410, "max_rpm": 5000 },
@@ -118,9 +123,11 @@
 
 - `lights[].brightness` 为 0–100 整数，0 视为关灯。**亮度是硬件全局寄存器**（AlienFX 没有分区亮度），调任何一个灯区的亮度，所有灯区会一起变
 - `lights[].rgb` 为 0–255 三元组
-- `lights[].effect` 必须是 `effects` 里的某个值
-- `lights[].effects` 是设备真实支持的灯效，可为空数组（不支持灯效的设备）
+- `lights[].effect` 必须是 `effects` 里的某个值，且**按灯区独立**：给顶盖设呼吸，键盘那几区的 `effect` 仍是它们自己的值
+- `lights[].effects` 是设备真实支持的灯效，可为空数组（不支持灯效的设备）；集成按它生成每个灯区的效果下拉
 - `climate` 按「键存在才建实体」：某机型读不到的温区**不要出现这个键**，集成就不会建那个实体。GPU 温度在 SMC 没 `TG*` 键的机型上改从显卡驱动（`IOAccelerator.PerformanceStatistics["Temperature(C)"]`）读，读到才有 `gpu`
+- `climate_source` 每格温度实际读的键名（SMC 键或 `NVAccel·Temperature`），集成挂在温度实体的属性里
+- `climate_missing` 缺失温区的原因，集成落成诊断实体（`*_不可用原因`）。只解释、不假装有值：读不到就仍然不建温度实体
 - `fans[].index` 从 1 开始；`max_rpm` 用于算负载百分比，没有就给 `null`
 - `peripherals` 只用于连接状态，不产生可控实体
 
