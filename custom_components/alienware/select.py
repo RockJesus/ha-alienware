@@ -151,6 +151,14 @@ class _LightOptionSelect(CoordinatorEntity[AlienwareCoordinator], SelectEntity):
         # 让 HA 显示「未知」而不是硬塞一个下拉里没有的选项
         return value if value in self.options else None
 
+    def patch_for(self, option: str) -> dict[str, Any]:
+        """乐观更新要写的字段。默认只有当前值，节奏会额外带毫秒。
+
+        为什么不在基类里统一带：效果没有配套数值，硬塞会让本地数据多出一堆
+        空键，下次轮询校准又要清掉。
+        """
+        return {self.current_key: option}
+
     async def async_select_option(self, option: str) -> None:
         try:
             await self.coordinator.api.async_set_light(
@@ -161,12 +169,11 @@ class _LightOptionSelect(CoordinatorEntity[AlienwareCoordinator], SelectEntity):
         # 不等回读：App 要跟硬件握手，先把目标值写进本地数据，界面立刻跟手
         # 分组参数（机身节奏）改的是全场，本地数据也要跟着全场改，否则同设备的
         # 其它灯区回读时还是旧档位，下一次轮询前界面会闪一下
+        patch = self.patch_for(option)
         for member in self._members or [{}]:
             light_id = member.get("id")
             if light_id:
-                self.coordinator.async_apply_light_patch(
-                    str(light_id), {self.current_key: option}
-                )
+                self.coordinator.async_apply_light_patch(str(light_id), patch)
 
 
 class AlienwareEffectSelect(_LightOptionSelect):
@@ -193,6 +200,13 @@ class AlienwareTempoSelect(_LightOptionSelect):
     suffix = "节奏"
     scope_key = "device"
     _attr_icon = "mdi:speedometer"
+
+    # 档位对应的毫秒值，只用于乐观更新时的临时显示；真值由 2.5 秒后的
+    # 校准读回来覆盖（机身的毫秒是连续可调的，4000/2500/1200 只是三个代表值）
+    _TEMPO_MS = {"慢": 4000, "中": 2500, "快": 1200}
+
+    def patch_for(self, option: str) -> dict[str, Any]:
+        return {self.current_key: option, "tempo_ms": self._TEMPO_MS.get(option)}
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
