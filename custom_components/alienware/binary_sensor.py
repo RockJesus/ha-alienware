@@ -65,7 +65,9 @@ class AlienwarePeripheralConnected(BinarySensorEntity):
 
     @property
     def name(self) -> str:
-        label = self._item().get("name") or self._periph_id
+        item = self._item()
+        # 优先用 App 给的短名（AW558），全称会把实体名撑到 UI 截断
+        label = item.get("label") or item.get("name") or self._periph_id
         return f"{label} 连接"
 
     @property
