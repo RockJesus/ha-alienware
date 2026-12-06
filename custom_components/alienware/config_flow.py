@@ -100,7 +100,13 @@ class AlienwareConfigFlow(ConfigFlow, domain=DOMAIN):
     def __init__(self) -> None:
         """保存发现到的信息，供确认步骤使用。"""
         self._discovered: dict[str, Any] = {}
-        self._reauth_entry_id: str | None = None
+        # 名字不能叫 _reauth_entry_id：HA 2026.12 的 ConfigFlow 基类把它改成了
+        # 只读 property（由 flow manager 自己写），子类再赋值会直接抛
+        # AttributeError: property '_reauth_entry_id' has no setter。
+        # 而它是在 __init__ 里抛的，所以每一次 zeroconf 发现都建不起 flow，
+        # 表现就是「装好了却永远不弹发现卡片」，日志里只有一条
+        # "Error doing job: Task exception was never retrieved"。
+        self._reauth_target: str | None = None
 
     async def async_step_zeroconf(
         self, discovery_info: ZeroconfServiceInfo
@@ -245,7 +251,7 @@ class AlienwareConfigFlow(ConfigFlow, domain=DOMAIN):
         这里只做一件事：让用户填新令牌并验证通过。地址和端口不动——
         要改地址请走「配置 → 选项」，那是另一种意图。
         """
-        self._reauth_entry_id = self.context.get("entry_id")
+        self._reauth_target = self.context.get("entry_id")
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(
@@ -282,9 +288,7 @@ class AlienwareConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     def _entry(self) -> ConfigEntry | None:
-        entry_id = getattr(self, "_reauth_entry_id", None)
-        if not entry_id:
-            entry_id = self.context.get("entry_id")
+        entry_id = self._reauth_target or self.context.get("entry_id")
         if not entry_id:
             return None
         return self.hass.config_entries.async_get_entry(entry_id)
