@@ -1,0 +1,61 @@
+"""Alienware 灯光与散热接入 Home Assistant。
+
+数据源是 AlienMAC（macOS 端的 Alienware 灯控 App）暴露的本地 HTTP 接口，
+这个集成只负责把它翻译成 HA 的实体，不做任何硬件操作。
+"""
+
+from __future__ import annotations
+
+import logging
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_HOST, CONF_PORT, Platform
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+from .api import AlienwareApi
+from .const import CONF_TOKEN, DEFAULT_PORT, DOMAIN
+from .coordinator import AlienwareCoordinator
+
+_LOGGER = logging.getLogger(__name__)
+
+PLATFORMS: list[Platform] = [
+    Platform.LIGHT,
+    Platform.SENSOR,
+    Platform.BINARY_SENSOR,
+]
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    session = async_get_clientsession(hass)
+    api = AlienwareApi(
+        session,
+        host=entry.data[CONF_HOST],
+        port=entry.data.get(CONF_PORT, DEFAULT_PORT),
+        token=entry.data.get(CONF_TOKEN),
+    )
+    coordinator = AlienwareCoordinator(hass, entry, api)
+
+    try:
+        await coordinator.async_config_entry_first_refresh()
+    except Exception as err:  # noqa: BLE001
+        raise ConfigEntryNotReady(str(err)) from err
+
+    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    entry.async_on_unload(entry.add_update_listener(_async_update_listener))
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded:
+        hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
+    return unloaded
+
+
+async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """选项改了（端口、令牌、间隔）就整条重载，避免半新半旧的状态。"""
+    await hass.config_entries.async_reload(entry.entry_id)

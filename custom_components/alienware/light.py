@@ -1,0 +1,142 @@
+"""灯实体。
+
+App 端把所有可控灯（键盘、机身灯带、触控板、AW558 鼠标）都摊平到同一个
+lights 数组里，HA 这边就不需要区分来源，插拔外设也只是数组多一项。
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from homeassistant.components.light import (
+    ATTR_BRIGHTNESS,
+    ATTR_EFFECT,
+    ATTR_RGB_COLOR,
+    ColorMode,
+    LightEntity,
+    LightEntityFeature,
+)
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+from .api import AlienwareError
+from .const import DOMAIN
+from .coordinator import AlienwareCoordinator
+
+_LOGGER = logging.getLogger(__name__)
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    coordinator: AlienwareCoordinator = hass.data[DOMAIN][entry.entry_id]
+    known: set[str] = set()
+
+    @callback
+    def _add_missing() -> None:
+        new_entities = []
+        for item in (coordinator.data or {}).get("lights", []):
+            light_id = item.get("id")
+            if not light_id or light_id in known:
+                continue
+            known.add(light_id)
+            new_entities.append(AlienwareLight(coordinator, light_id))
+        if new_entities:
+            async_add_entities(new_entities)
+
+    _add_missing()
+    entry.async_on_unload(coordinator.async_add_listener(_add_missing))
+
+
+class AlienwareLight(LightEntity):
+    _attr_has_entity_name = True
+    _attr_supported_color_modes = {ColorMode.RGB}
+    _attr_color_mode = ColorMode.RGB
+    _attr_supported_features = LightEntityFeature.EFFECT
+    _attr_assumed_state = False
+
+    def __init__(self, coordinator: AlienwareCoordinator, light_id: str) -> None:
+        self.coordinator = coordinator
+        self._light_id = light_id
+        serial = (coordinator.data or {}).get("serial") or coordinator.entry.entry_id
+        self._attr_unique_id = f"{serial}_{light_id}"
+
+    # ---- 基础信息每次从 coordinator 现取，避免外设热插拔后名字对不上 ----
+    @property
+    def _item(self) -> dict[str, Any]:
+        for item in (self.coordinator.data or {}).get("lights", []):
+            if item.get("id") == self._light_id:
+                return item
+        return {}
+
+    @property
+    def name(self) -> str:
+        return str(self._item.get("name") or self._light_id)
+
+    @property
+    def device_info(self):
+        return self.coordinator.device_info
+
+    @property
+    def available(self) -> bool:
+        return self.coordinator.last_update_success and bool(self._item)
+
+    @property
+    def effect_list(self) -> list[str] | None:
+        effects = self._item.get("effects")
+        return list(effects) if effects else None
+
+    @property
+    def effect(self) -> str | None:
+        return self._item.get("effect")
+
+    @property
+    def is_on(self) -> bool:
+        item = self._item
+        return bool(item.get("on")) and int(item.get("brightness") or 0) > 0
+
+    @property
+    def brightness(self) -> int | None:
+        pct = self._item.get("brightness")
+        if pct is None:
+            return None
+        return max(0, min(255, round(int(pct) * 255 / 100)))
+
+    @property
+    def rgb_color(self) -> tuple[int, int, int] | None:
+        rgb = self._item.get("rgb")
+        if not rgb or len(rgb) != 3:
+            return None
+        return (int(rgb[0]), int(rgb[1]), int(rgb[2]))
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        payload: dict[str, Any] = {"on": True}
+
+        if ATTR_BRIGHTNESS in kwargs:
+            # 0 会被 App 端理解成关灯，所以下限压到 1
+            payload["brightness"] = max(1, round(kwargs[ATTR_BRIGHTNESS] * 100 / 255))
+        elif not self.is_on:
+            # 从关到开但没给亮度：给 100，否则 App 端会按 0 亮度开灯等于没开
+            payload["brightness"] = 100
+
+        if ATTR_RGB_COLOR in kwargs:
+            payload["rgb"] = [int(c) for c in kwargs[ATTR_RGB_COLOR]]
+        if ATTR_EFFECT in kwargs:
+            payload["effect"] = kwargs[ATTR_EFFECT]
+
+        await self._send(payload)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._send({"on": False})
+
+    async def _send(self, payload: dict[str, Any]) -> None:
+        try:
+            await self.coordinator.api.async_set_light(self._light_id, payload)
+        except AlienwareError as err:
+            raise HomeAssistantError(f"下发失败：{err}") from err
+        await self.coordinator.async_request_refresh()

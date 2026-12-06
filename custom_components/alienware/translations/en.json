@@ -1,0 +1,42 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "连接 AlienMAC",
+        "description": "填 AlienMAC 里「设置 → 接入 Home Assistant → 本地接口」显示的地址和端口。访问令牌留空表示不校验（只建议在可信内网这么用）。",
+        "data": {
+          "host": "主机地址",
+          "port": "端口",
+          "token": "访问令牌（可选）"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "连不上：确认 AlienMAC 在运行、本地接口已开启、端口没被防火墙拦。",
+      "invalid_auth": "访问令牌不对，去 AlienMAC 设置里核对。",
+      "invalid_response": "能连上但返回内容不对，可能不是 AlienMAC 的接口。",
+      "unknown": "未预期的错误，详见日志。"
+    },
+    "abort": {
+      "already_configured": "这台机器已经添加过了。"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "AlienMAC 选项",
+        "description": "改令牌或轮询间隔。间隔越小越实时，但会频繁读 SMC。",
+        "data": {
+          "token": "访问令牌（可选）",
+          "scan_interval": "轮询间隔（秒）"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "连不上：确认 AlienMAC 在运行。",
+      "invalid_auth": "访问令牌不对。",
+      "invalid_response": "返回内容不对。",
+      "unknown": "未预期的错误。"
+    }
+  }
+}
