@@ -47,6 +47,27 @@ class AlienwareCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.api = api
         # App 在 /info 里自报的能力（v2.29.2 起）；拿不到就是空表，按「老版 App」对待
         self.capabilities: dict[str, Any] = {}
+        # 宿主设备在注册表中的 id，首刷后异步解析；子设备优先用 via_device_id 挂接
+        self._parent_device_id: str | None = None
+
+    async def async_resolve_parent_device(self) -> None:
+        """解析宿主设备的注册表 id，供机身 / 外设子设备挂接父节点。
+
+        解析不到（宿主设备尚未注册、或旧版注册表没有该 helper）就留空，
+        device_info 退回旧的 via_device 元组写法，不挡启动。
+        """
+        from homeassistant.helpers import device_registry as dr
+
+        lookup = getattr(dr, "async_get_device_id_by_identifier", None)
+        if lookup is None:
+            return
+        try:
+            self._parent_device_id = lookup(
+                self.hass, (DOMAIN, self.serial_key),
+                config_entry_id=self.entry.entry_id,
+            )
+        except ValueError:
+            self._parent_device_id = None
 
     def supports(self, capability: str) -> bool:
         """这台 App 认不认某项能力。空表 = 老版 App，当作什么新能力都没有。"""
@@ -112,6 +133,13 @@ class AlienwareCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
 
     @property
+    def _via_link(self) -> dict[str, Any]:
+        """子设备挂父节点的字段：新注册表用 via_device_id，旧版回退 via_device 元组。"""
+        if self._parent_device_id:
+            return {"via_device_id": self._parent_device_id}
+        return {"via_device": (DOMAIN, self.serial_key)}
+
+    @property
     def chassis_info(self) -> DeviceInfo | None:
         """Alienware 机身。App 报 lighting.available=false 时这台设备不存在。"""
         lighting = (self.data or {}).get("lighting") or {}
@@ -124,18 +152,18 @@ class AlienwareCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             manufacturer=MANUFACTURER,
             model=name,
             sw_version=lighting.get("firmware") or None,
-            via_device=(DOMAIN, self.serial_key),
+            **self._via_link,
         )
 
     def peripheral_info(self, key: str, name: str) -> DeviceInfo:
-        """外设：挂 via_device 指向宿主，HA 里显示成宿主下的子设备。"""
+        """外设：挂父节点指向宿主，HA 里显示成宿主下的子设备。"""
         label = name or key
         return DeviceInfo(
             identifiers={(DOMAIN, f"{self.serial_key}_{key}")},
             name=label,
             manufacturer=MANUFACTURER,
             model=label,
-            via_device=(DOMAIN, self.serial_key),
+            **self._via_link,
         )
 
     def device_info_for(self, item: dict[str, Any] | None) -> DeviceInfo:

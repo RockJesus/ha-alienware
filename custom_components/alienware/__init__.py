@@ -54,6 +54,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     except Exception as err:  # noqa: BLE001
         raise ConfigEntryNotReady(str(err)) from err
 
+    # 解析宿主设备注册表 id，机身/外设子设备用 via_device_id 挂到宿主下
+    await coordinator.async_resolve_parent_device()
+
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
