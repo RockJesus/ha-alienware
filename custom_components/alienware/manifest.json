@@ -13,7 +13,7 @@
     "custom_components.alienware"
   ],
   "requirements": [],
-  "version": "1.4.10",
+  "version": "1.4.11",
   "zeroconf": [
     "_alienmac._tcp.local."
   ]

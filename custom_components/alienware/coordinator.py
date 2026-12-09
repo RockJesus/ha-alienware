@@ -47,27 +47,35 @@ class AlienwareCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.api = api
         # App 在 /info 里自报的能力（v2.29.2 起）；拿不到就是空表，按「老版 App」对待
         self.capabilities: dict[str, Any] = {}
-        # 宿主设备在注册表中的 id，首刷后异步解析；子设备优先用 via_device_id 挂接
+        # 宿主设备在注册表中的 id，首刷后先把宿主落库并缓存；子设备优先用 via_device_id 挂接
         self._parent_device_id: str | None = None
 
-    async def async_resolve_parent_device(self) -> None:
-        """解析宿主设备的注册表 id，供机身 / 外设子设备挂接父节点。
+    async def async_ensure_host_device(self) -> None:
+        """首刷后先把宿主设备落库，缓存其注册表 id。
 
-        解析不到（宿主设备尚未注册、或旧版注册表没有该 helper）就留空，
-        device_info 退回旧的 via_device 元组写法，不挡启动。
+        官方迁移口径：自己创建 via 设备时，直接用 ``async_get_or_create``
+        返回的 ``DeviceEntry.id``，不必再按 identifier 反查。这样机身 / 外设
+        子设备在 setup 注册时 ``via_device_id`` 一次命中，避免首次接入因宿主
+        尚未落库而回退旧的 ``via_device`` 元组。注册表异常只记日志、不挡启动。
         """
         from homeassistant.helpers import device_registry as dr
 
-        lookup = getattr(dr, "async_get_device_id_by_identifier", None)
-        if lookup is None:
-            return
         try:
-            self._parent_device_id = lookup(
-                self.hass, (DOMAIN, self.serial_key),
-                config_entry_id=self.entry.entry_id,
+            registry = dr.async_get(self.hass)
+            data = self.data or {}
+            host = data.get("host") or {}
+            device = registry.async_get_or_create(
+                config_entry=self.entry,
+                identifiers={(DOMAIN, self.serial_key)},
+                name=host.get("name") or data.get("name") or "AlienMAC",
+                manufacturer=host.get("vendor") or MANUFACTURER,
+                model=host.get("model") or data.get("model") or "Mac",
+                sw_version=host.get("os") or data.get("app_version"),
+                serial_number=str(data.get("serial")) if data.get("serial") else None,
             )
-        except ValueError:
-            self._parent_device_id = None
+            self._parent_device_id = device.id
+        except Exception as err:  # noqa: BLE001 - 兜底，不挡启动
+            _LOGGER.debug("宿主设备预注册失败：%s", err)
 
     def supports(self, capability: str) -> bool:
         """这台 App 认不认某项能力。空表 = 老版 App，当作什么新能力都没有。"""
@@ -134,7 +142,7 @@ class AlienwareCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     @property
     def _via_link(self) -> dict[str, Any]:
-        """子设备挂父节点的字段：新注册表用 via_device_id，旧版回退 via_device 元组。"""
+        """子设备挂父节点的字段：有预注册的父设备 id 走 via_device_id，否则回退元组。"""
         if self._parent_device_id:
             return {"via_device_id": self._parent_device_id}
         return {"via_device": (DOMAIN, self.serial_key)}
