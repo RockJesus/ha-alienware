@@ -2,60 +2,60 @@
   "config": {
     "step": {
       "user": {
-        "title": "连接 AlienMAC",
-        "description": "填 AlienMAC 里「设置 → 接入 Home Assistant → 本地接口」显示的地址和端口。访问令牌留空表示不校验（只建议在可信内网这么用）。",
+        "title": "Connect to AlienMAC",
+        "description": "Enter the address and port shown in AlienMAC under Settings → Home Assistant → Local API. Leave the token empty to skip authentication (trusted LAN only).",
         "data": {
-          "host": "主机地址",
-          "port": "端口",
-          "token": "访问令牌（可选）"
+          "host": "Host",
+          "port": "Port",
+          "token": "Access token (optional)"
         }
       },
       "zeroconf_confirm": {
-        "title": "发现 {name}",
-        "description": "在局域网里发现了 {name}（{host}:{port}）。AlienMAC 开了令牌校验就在这里填，没开直接提交。",
+        "title": "Discovered {name}",
+        "description": "Found {name} on your network at {host}:{port}. Enter the access token if AlienMAC requires one, otherwise submit as is.",
         "data": {
-          "token": "访问令牌（可选）"
+          "token": "Access token (optional)"
         }
       },
       "reauth_confirm": {
-        "title": "重新验证 {name}",
-        "description": "AlienMAC（{host}:{port}）拒绝了当前访问令牌，通常是因为在 App 里重新生成过。填一次新令牌就能恢复，实体 ID 和已有的自动化都不会受影响。",
+        "title": "Re-authenticate {name}",
+        "description": "AlienMAC at {host}:{port} rejected the current access token, usually because it was regenerated in the app. Enter the new token to recover; entity IDs and automations stay intact.",
         "data": {
-          "token": "新的访问令牌"
+          "token": "New access token"
         }
       }
     },
     "error": {
-      "cannot_connect": "连不上：确认 AlienMAC 在运行、本地接口已开启、端口没被防火墙拦。",
-      "invalid_auth": "访问令牌不对，去 AlienMAC 设置里核对。",
-      "invalid_response": "能连上但返回内容不对，可能不是 AlienMAC 的接口。",
-      "unknown": "未预期的错误，详见日志。"
+      "cannot_connect": "Cannot connect: check that AlienMAC is running, the local API is on, and the port is not blocked.",
+      "invalid_auth": "Access token rejected. Check it in AlienMAC settings.",
+      "invalid_response": "Connected but the response was not an AlienMAC payload.",
+      "unknown": "Unexpected error, see the log."
     },
     "abort": {
-      "already_configured": "这台机器已经添加过了。",
-      "cannot_connect": "没拿到可用地址，请改用「手动添加」填 IP。",
-      "incompatible_api": "这台 AlienMAC 的接口版本和集成对不上，把两边都升到最新再试。",
-      "reauth_successful": "令牌已更新。"
+      "already_configured": "This machine is already configured.",
+      "cannot_connect": "No usable address was advertised. Add it manually with the IP instead.",
+      "incompatible_api": "This AlienMAC speaks a different API version. Update both sides.",
+      "reauth_successful": "Token updated."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "AlienMAC 选项",
-        "description": "改地址、端口、令牌或轮询间隔。只有地址/端口/令牌真的变了才会测一次连通；只改间隔时 App 关着机也能保存。",
+        "title": "AlienMAC options",
+        "description": "Change the address, port, token or polling interval. Connectivity is only tested when the address, port or token actually changed.",
         "data": {
-          "host": "主机地址",
-          "port": "端口",
-          "token": "访问令牌（可选）",
-          "scan_interval": "轮询间隔（秒）"
+          "host": "Host",
+          "port": "Port",
+          "token": "Access token (optional)",
+          "scan_interval": "Polling interval (s)"
         }
       }
     },
     "error": {
-      "cannot_connect": "连不上：确认 AlienMAC 在运行。",
-      "invalid_auth": "访问令牌不对。",
-      "invalid_response": "返回内容不对。",
-      "unknown": "未预期的错误。"
+      "cannot_connect": "Cannot connect: check that AlienMAC is running.",
+      "invalid_auth": "Access token rejected.",
+      "invalid_response": "Unexpected response payload.",
+      "unknown": "Unexpected error."
     }
   }
 }

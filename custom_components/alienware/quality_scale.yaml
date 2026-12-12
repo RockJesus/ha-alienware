@@ -1,0 +1,93 @@
+# 按官方 Integration Quality Scale 逐条自评。
+# 这是自定义集成，manifest 里还没有声明 quality_scale（青铜档要求全部规则 done/exempt，
+# 目前还差配置流程测试覆盖），所以这份文件先当进度表用，不对外宣称等级。
+# 状态取值：done / todo / exempt
+rules:
+  # ---- Bronze ----
+  action-setup:
+    status: exempt
+    comment: 集成不注册任何服务，没有 action 可建。
+  appropriate-polling: done
+  brands: done
+  common-modules: done
+  config-flow: done
+  config-flow-test-coverage:
+    status: todo
+    comment: 配置流程（手动添加 / zeroconf 确认 / 重新验证）还没有 pytest 用例。
+  dependency-transparency: done
+  docs-actions:
+    status: exempt
+    comment: 同 action-setup，没有服务。
+  docs-conditions:
+    status: exempt
+    comment: 集成不提供 condition。
+  docs-high-level-description: done
+  docs-installation-instructions: done
+  docs-removal-instructions: done
+  docs-triggers:
+    status: exempt
+    comment: 数据靠轮询，没有 trigger。
+  entity-event-setup: done
+  entity-unique-id: done
+  has-entity-name: done
+  runtime-data: done
+  test-before-configure: done
+  test-before-setup: done
+  unique-config-entry: done
+
+  # ---- Silver ----
+  action-exceptions:
+    status: exempt
+    comment: 没有服务，不涉及 ServiceValidationError。
+  config-entry-unloading: done
+  docs-configuration-parameters: done
+  docs-installation-parameters: done
+  entity-unavailable: done
+  integration-owner: done
+  log-when-unavailable: done
+  parallel-updates:
+    status: exempt
+    comment: 全部实体由同一个 DataUpdateCoordinator 驱动，没有独立的并行上限需要声明。
+  reauthentication-flow: done
+  test-coverage:
+    status: todo
+    comment: 目前只有不依赖 HA 运行时的契约测试。
+
+  # ---- Gold ----
+  devices: done
+  diagnostics: done
+  discovery: done
+  discovery-update-info: done
+  docs-data-update: done
+  docs-examples:
+    status: todo
+  docs-known-limitations: done
+  docs-supported-devices:
+    status: todo
+    comment: 实测机型目前只有 17 R4 与 iMac 宿主，还需要更完整的兼容表。
+  docs-supported-functions: done
+  docs-troubleshooting: done
+  docs-use-cases:
+    status: todo
+  dynamic-devices: done
+  entity-category: done
+  entity-device-class: done
+  entity-disabled-by-default: done
+  entity-translations:
+    status: todo
+    comment: 温度 / 风扇 / 灯控等实体的名字还写在 const 里，未迁到 entity translations。
+  exception-translations:
+    status: todo
+  icon-translations:
+    status: todo
+  reconfiguration-flow: done
+  repair-issues:
+    status: todo
+    comment: 目前把缺失项做成诊断实体，还没升级成 repair issue。
+  stale-devices: done
+
+  # ---- Platinum ----
+  async-dependency: done
+  inject-websession: done
+  strict-typing:
+    status: todo

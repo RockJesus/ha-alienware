@@ -142,10 +142,16 @@ class AlienwareCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     @property
     def _via_link(self) -> dict[str, Any]:
-        """子设备挂父节点的字段：有预注册的父设备 id 走 via_device_id，否则回退元组。"""
+        """子设备挂父节点的字段。
+
+        ``via_device``（按 identifier 元组挂父）在 2027.8 起被移除，这里只用
+        ``via_device_id``。父设备 id 由 ``async_ensure_host_device`` 在转发平台
+        之前拿好；万一那次预注册失败，就退化成不挂父节点——顶多设备树里多出一
+        层平级设备，也不会让实体建不出来，更不会天天刷弃用告警。
+        """
         if self._parent_device_id:
             return {"via_device_id": self._parent_device_id}
-        return {"via_device": (DOMAIN, self.serial_key)}
+        return {}
 
     @property
     def chassis_info(self) -> DeviceInfo | None:
@@ -192,3 +198,6 @@ class AlienwareCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def device_info(self) -> DeviceInfo:
         """历史接口：老平台代码用它拿「那台设备」，语义就是宿主。"""
         return self.host_info
+
+
+type AlienwareConfigEntry = ConfigEntry[AlienwareCoordinator]

@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from typing import Any
 
 import aiohttp
@@ -61,7 +60,7 @@ class AlienwareApi:
                 if resp.status != 200:
                     return {}
                 data = await resp.json(content_type=None)
-        except (asyncio.TimeoutError, aiohttp.ClientError):
+        except (TimeoutError, aiohttp.ClientError):
             return {}
         return data if isinstance(data, dict) else {}
 
@@ -77,7 +76,7 @@ class AlienwareApi:
                 if resp.status != 200:
                     raise AlienwareProtocolError(f"HTTP {resp.status}")
                 data = await resp.json(content_type=None)
-        except asyncio.TimeoutError as err:
+        except TimeoutError as err:
             raise AlienwareConnectionError("请求超时") from err
         except aiohttp.ClientError as err:
             raise AlienwareConnectionError(str(err)) from err
@@ -100,7 +99,7 @@ class AlienwareApi:
                 if resp.status >= 400:
                     body = await resp.text()
                     raise AlienwareProtocolError(f"HTTP {resp.status}: {body[:120]}")
-        except asyncio.TimeoutError as err:
+        except TimeoutError as err:
             raise AlienwareConnectionError("下发超时") from err
         except aiohttp.ClientError as err:
             raise AlienwareConnectionError(str(err)) from err

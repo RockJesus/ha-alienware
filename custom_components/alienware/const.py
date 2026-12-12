@@ -16,7 +16,7 @@ DEFAULT_SCAN_INTERVAL = 10
 MIN_SCAN_INTERVAL = 5
 
 API_VERSION = 1
-API_BASE = f"/api/v1"
+API_BASE = "/api/v1"
 
 CONF_TOKEN = "token"
 

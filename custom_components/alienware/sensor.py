@@ -15,23 +15,22 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorStateClass,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory, UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import CLIMATE_KEYS, DOMAIN
-from .coordinator import AlienwareCoordinator
+from .const import CLIMATE_KEYS
+from .coordinator import AlienwareConfigEntry, AlienwareCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: AlienwareConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    coordinator: AlienwareCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator = entry.runtime_data
     known: set[str] = set()
 
     @callback
@@ -51,7 +50,7 @@ async def async_setup_entry(
 
         # 缺的那几格不建温度实体，但把原因建成诊断实体：
         # 用户看到「没有 GPU 温度」时能自己判断是机型不暴露，而不是集成坏了。
-        for key, reason in (data.get("climate_missing") or {}).items():
+        for key in (data.get("climate_missing") or {}):
             if key in climate:
                 continue
             uid = f"temp_{key}_note"

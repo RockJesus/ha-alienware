@@ -9,15 +9,14 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_PORT, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import AlienwareApi
-from .const import CONF_TOKEN, DEFAULT_PORT, DOMAIN
-from .coordinator import AlienwareCoordinator
+from .const import CONF_TOKEN, DEFAULT_PORT
+from .coordinator import AlienwareConfigEntry, AlienwareCoordinator
 from .prune import async_prune_orphans
 
 _LOGGER = logging.getLogger(__name__)
@@ -31,7 +30,7 @@ PLATFORMS: list[Platform] = [
 ]
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_setup_entry(hass: HomeAssistant, entry: AlienwareConfigEntry) -> bool:
     session = async_get_clientsession(hass)
     api = AlienwareApi(
         session,
@@ -57,7 +56,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # 先把宿主设备落库并缓存其注册表 id，机身/外设子设备注册时 via_device_id 一次命中
     await coordinator.async_ensure_host_device()
 
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
+    entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
@@ -73,7 +72,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def _async_prune_later(
-    hass: HomeAssistant, entry: ConfigEntry, coordinator: AlienwareCoordinator
+    hass: HomeAssistant, entry: AlienwareConfigEntry, coordinator: AlienwareCoordinator
 ) -> None:
     await asyncio.sleep(5)
     try:
@@ -82,13 +81,10 @@ async def _async_prune_later(
         _LOGGER.warning("清理多余实体失败：%s", err)
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-    if unloaded:
-        hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
-    return unloaded
+async def async_unload_entry(hass: HomeAssistant, entry: AlienwareConfigEntry) -> bool:
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
-async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
+async def _async_update_listener(hass: HomeAssistant, entry: AlienwareConfigEntry) -> None:
     """选项改了（端口、令牌、间隔）就整条重载，避免半新半旧的状态。"""
     await hass.config_entries.async_reload(entry.entry_id)

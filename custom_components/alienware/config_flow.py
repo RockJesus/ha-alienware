@@ -8,10 +8,10 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
 import voluptuous as vol
-
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, OptionsFlow
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import callback
@@ -300,13 +300,10 @@ class AlienwareConfigFlow(ConfigFlow, domain=DOMAIN):
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
-        return AlienwareOptionsFlow(config_entry)
+        return AlienwareOptionsFlow()
 
 
 class AlienwareOptionsFlow(OptionsFlow):
-    def __init__(self, config_entry: ConfigEntry) -> None:
-        self._entry = config_entry
-
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
@@ -317,7 +314,7 @@ class AlienwareOptionsFlow(OptionsFlow):
             host = user_input[CONF_HOST].strip()
             port = user_input[CONF_PORT]
             token = (user_input.get(CONF_TOKEN) or "").strip()
-            old = self._entry.data
+            old = self.config_entry.data
 
             # 连接三要素一个都没动就别探活了：AlienMAC 关着机（睡前改间隔）时
             # 也能保存成功，这比为了省一次请求把用户卡在「连不上」里强。
@@ -333,7 +330,7 @@ class AlienwareOptionsFlow(OptionsFlow):
 
             if not errors:
                 self.hass.config_entries.async_update_entry(
-                    self._entry,
+                    self.config_entry,
                     data={
                         **old,
                         CONF_HOST: host,
@@ -348,18 +345,18 @@ class AlienwareOptionsFlow(OptionsFlow):
         schema = vol.Schema(
             {
                 vol.Optional(
-                    CONF_HOST, default=self._entry.data.get(CONF_HOST, "")
+                    CONF_HOST, default=self.config_entry.data.get(CONF_HOST, "")
                 ): str,
                 vol.Optional(
                     CONF_PORT,
-                    default=self._entry.data.get(CONF_PORT, DEFAULT_PORT),
+                    default=self.config_entry.data.get(CONF_PORT, DEFAULT_PORT),
                 ): vol.All(vol.Coerce(int), vol.Range(min=1, max=65535)),
                 vol.Optional(
-                    CONF_TOKEN, default=self._entry.data.get(CONF_TOKEN, "")
+                    CONF_TOKEN, default=self.config_entry.data.get(CONF_TOKEN, "")
                 ): str,
                 vol.Optional(
                     "scan_interval",
-                    default=self._entry.options.get(
+                    default=self.config_entry.options.get(
                         "scan_interval", DEFAULT_SCAN_INTERVAL
                     ),
                 ): vol.All(
