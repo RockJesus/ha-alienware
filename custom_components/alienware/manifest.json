@@ -1,6 +1,10 @@
 {
   "domain": "alienware",
   "name": "Alienware",
+  "categories": [
+    "lighting.led_strips_controllers",
+    "computers_network"
+  ],
   "codeowners": [
     "@RockJesus"
   ],
@@ -13,12 +17,8 @@
     "custom_components.alienware"
   ],
   "requirements": [],
-  "version": "1.5.1",
+  "version": "1.5.2",
   "zeroconf": [
     "_alienmac._tcp.local."
-  ],
-  "categories": [
-    "lighting.led_strips_controllers",
-    "computers_network"
   ]
 }
