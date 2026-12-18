@@ -1,100 +1,112 @@
-# HA Alienware
+<p align="center">
+  <img src="docs/images/logo.png" alt="Alienware" width="132">
+</p>
 
-Home Assistant 自定义集成：把 Alienware 笔记本的灯效、温度、风扇转速和外设状态接进 HA。
+<h1 align="center">Alienware for Home Assistant</h1>
 
-数据由 [AlienMAC](https://github.com/RockJesus/AlienMAC)（macOS 端的 Alienware 灯控 App）通过本地 HTTP 接口提供，集成只做翻译，不直接碰硬件。
+<p align="center">
+  Alienware 笔记本的灯效、温度、风扇与外设，接进 Home Assistant。
+</p>
+
+<p align="center">
+  <a href="https://github.com/RockJesus/ha-alienware/releases"><img src="https://img.shields.io/github/v/release/RockJesus/ha-alienware?style=flat-square" alt="release"></a>
+  <img src="https://img.shields.io/badge/HACS-Default-41BDF5?style=flat-square" alt="HACS">
+  <img src="https://img.shields.io/badge/HA-2024.6%2B-18BCF2?style=flat-square" alt="Home Assistant">
+  <img src="https://img.shields.io/badge/license-MIT-3DA639?style=flat-square" alt="MIT">
+</p>
+
+<p align="center">
+  <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=RockJesus&repository=ha-alienware&category=integration">
+    <img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="在 HACS 中打开">
+  </a>
+</p>
+
+![AlienMAC 主界面：13 个灯区实时同步](docs/images/alienmac-lighting.jpg)
+
+数据由 [AlienMAC](https://github.com/RockJesus/AlienMAC)（macOS 端的 Alienware 灯控 App）通过局域网 HTTP 接口提供，集成只做翻译，不碰硬件。无需 MQTT、无需云端，`iot_class` 为 `local_polling`。
+
+---
 
 ## 前置条件
 
-- AlienMAC **2.28.0 及以上**，在「设置 → 接入 Home Assistant → 本地接口」里打开服务
-- Home Assistant 与 AlienMAC 在同一网段，能直连那个端口（默认 `8899`）
-- 不需要 MQTT broker
-- 局域网能通 mDNS（组播 5353/udp）：靠它自动发现，走不了也能手动填 IP
+- **AlienMAC 2.28.0+**：设置里打开「接入 Home Assistant → 本地接口」（默认端口 `8899`）
+- HA 与 AlienMAC 同一网段；mDNS（5353/udp）能通就自动发现，不能通也能手填 IP
 
 ## 安装
 
-### HACS
+已在 HACS 默认源里，**不需要添加自定义存储库**：
 
-1. HACS → 集成 → 右上角菜单 → 自定义存储库
-2. 填 `https://github.com/RockJesus/ha-alienware`，类别选「集成」
-3. 搜索 **Alienware** 安装，重启 Home Assistant
+1. HACS → 集成 → 搜索 **Alienware** → 安装
+2. 重启 Home Assistant
 
-### 手动
-
-把 `custom_components/alienware` 整个目录拷到 HA 配置目录的 `custom_components/` 下，重启。
+手动装则把 `custom_components/alienware` 整个目录放进 HA 配置目录的 `custom_components/`，重启。
 
 ## 添加
 
-AlienMAC 运行时会在局域网广播自己，装好集成后 **设置 → 设备与服务** 会直接出现「发现 AlienMAC」的卡片，点一下就进确认页——只需要决定要不要填令牌。
+AlienMAC 运行时会在局域网广播 `_alienmac._tcp`，装好集成后 **设置 → 设备与服务** 会直接弹出发现卡片，点开只需决定要不要填令牌（App 里生成过就填，留空表示不校验）。
 
-手动添加也留着：设置 → 设备与服务 → 添加集成 → **Alienware**，填主机地址和端口。
+手动添加：设置 → 设备与服务 → 添加集成 → **Alienware**，填地址与端口。多台 Alienware 各加一条即可，实体按序列号区分；IP 变了会自动跟到新地址，不用删条目重建。
 
-如果 AlienMAC 里设了访问令牌，一并填入；留空表示不校验，只建议在可信内网这么用。
+## 能做什么
 
-同一网段有多台 Alienware 时，每台加一条配置即可，实体靠设备序列号区分，不会互相覆盖。
-
-换 IP 之后不用删了重建：AlienMAC 再被广播到时，集成会把配置里的地址悄悄改到新值。
-
-## 会生成哪些实体
-
-| 类型 | 说明 |
+| 能力 | 实体 |
 |---|---|
-| 灯区 | **13 个灯区各一个实体**：顶盖头像、屏幕 Logo、电源按钮、宏键、键盘四段、触摸板、左右灯带、屏下两条灯条 |
-| 效果下拉 | 11 个 RGB 灯区各一个「效果」实体，直接在 HA 里挑常亮 / 呼吸 / 光谱…，不用记 effect 名 |
-| 聚合灯 | 键盘灯、整机灯两盏，连同 AW558 鼠标灯；用于一次改一整片或保持旧自动化可用 |
-| 传感器 | CPU / GPU / 机身 / 内存温度，每台风扇转速（带 `max_rpm` 和负载百分比属性） |
-| 诊断 | 读不到的温区各一条「`某温度` 不可用原因」，写明是机型不暴露还是驱动不给 |
-| 二进制传感器 | 每个外设的连接状态 |
+| 灯区 | 13 个灯区各一个 `light`：顶盖头像、屏幕 Logo、电源按钮、宏键、键盘四段、触摸板、左右灯带、屏下两条灯条 |
+| 灯效 | 每个 RGB 灯区一个「效果」下拉（常亮 / 呼吸 / 光谱…），外加「节奏」下拉与节奏毫秒 `number` |
+| 聚合灯 | `keyboard`、`chassis` 两盏整片灯，方便一次改一整片或保持旧自动化 |
+| 温度 | CPU / GPU / 机身 / 内存，读不到的温区改建一条「不可用原因」诊断实体 |
+| 风扇 | 每台风扇转速，带 `max_rpm` 与负载百分比属性 |
+| 外设 | AW558 等外设的灯、DPI 档位、回报率，以及连接状态 `binary_sensor` |
+| 设备卡 | 宿主电脑 → Alienware 机身 / 各外设三层，实体各归其位 |
 
-灯区实体按 App 上报的能力选色域：11 盏硬件灯是 RGB + 灯效，宏键只给亮度（官方只支持亮度），电源按钮是普通开关（17 R4 的官方灯表里没有它的可寻址灯）。
+<p align="center">
+  <img src="docs/images/alienmac-thermal.jpg" alt="温度与传感器" width="640">
+</p>
 
-亮度是硬件全局寄存器，调任何一个灯区的亮度，所有灯区一起变；颜色和灯效则是按灯区独立下发，改键盘左不会动到顶盖，给顶盖设呼吸也不会把键盘一起变成呼吸。
+亮度是硬件全局寄存器：调任一灯区亮度，所有灯一起变。颜色与灯效按灯区独立下发，改键盘左不会动顶盖。
 
-读不到的温区不会建成实体，避免出现一堆永远显示未知的传感器；原因落在诊断实体里，不用去猜。GPU 温度在 SMC 没有 `TG*` 键的机型上改从显卡驱动读（`IOAccelerator` 的 `Temperature(C)`），这类机器现在也有 GPU 温度实体了，实体属性里的 `source` 写着这个数是从哪读的。
+GPU 温度在 SMC 无 `TG*` 键的机型上改从显卡驱动读（`IOAccelerator` 的 `Temperature(C)`），实体属性 `source` 标明数据来源。
 
-## 灯效能做什么
+<p align="center">
+  <img src="docs/images/alienmac-peripheral.jpg" alt="外设控制台" width="640">
+</p>
 
-灯效列表由 AlienMAC 按设备实际支持的能力上报。键盘、机身灯带的灯效集合和 AW558 鼠标不同，在 HA 里看到的就是该设备真实支持的那些。
+## 用法要点
 
-两条路都能切：灯实体自己的「效果」属性（自动化里 `light.turn_on` 带 `effect`），或者每个 RGB 灯区那个「效果」下拉（仪表盘上直接点、自动化里用 `select.select_option`）。效果按灯区记，顶盖在呼吸不影响键盘。
+- **点灯**：`light.turn_on` 可带 `rgb_color` / `brightness` / `effect`，效果按灯区独立记忆
+- **选效果**：仪表盘上直接用「效果」下拉，自动化里 `select.select_option`
+- **关灯**：亮度设为 0 等同关灯；从关到开没给亮度按 100%
+- **效果集合**：由 AlienMAC 按设备真实能力上报，键盘、机身灯带、鼠标各不相同
 
-亮度设到 0 等同于关灯；从关到开时如果没给亮度，会按 100% 处理。
+## 配置
 
-## 改令牌 / 改地址
+「配置 → 选项」里可改主机、端口、令牌与轮询间隔（默认 10 秒，最小 5 秒）。只改间隔时不会去测连通，AlienMAC 关着机也能保存。
 
-在 AlienMAC 里重新生成令牌之后，HA 会在 **设置 → 设备与服务** 上给这条集成标出「重新验证」，点进去填新令牌即可。实体 ID 和已写好的自动化都不会受影响，不需要删条目重建。
+换了令牌，HA 会在设备与服务页面标出「重新验证」，点进去填新的即可——实体 ID 与自动化都不受影响。
 
-地址、端口、令牌、轮询间隔也都能在「配置 → 选项」里改。只改间隔时不会去测连通，AlienMAC 关着机也能保存。
-
-## 轮询间隔
-
-默认 10 秒，可在集成选项里改（最小 5 秒）。间隔越小越实时，但每次轮询都会读一遍 SMC，不建议低于 5 秒。
-
-## 错误排查
+## 排查
 
 | 现象 | 原因 |
 |---|---|
-| 添加时报「连不上」 | AlienMAC 没运行 / 本地接口没开 / 端口被防火墙拦 / IP 变了 |
-| 添加时报「令牌不对」 | AlienMAC 里生成过令牌，这里没填或填错 |
-| 实体可用但一直「未知」 | 该项硬件读不到（如 Intel 机型的 GPU 温度） |
-| 实体变灰 | AlienMAC 退出了或机器休眠，这是预期行为 |
-| 出现「重新验证」按钮 | AlienMAC 里的令牌换过了，点进去填新令牌就能恢复 |
+| 添加时报「连不上」 | AlienMAC 未运行 / 本地接口没开 / 端口被防火墙拦 / IP 变了 |
+| 添加时报「令牌不对」 | App 里生成过令牌，这里没填或填错 |
+| 实体一直「未知」 | 该项硬件读不到（如 Intel 机型的 GPU 温度） |
+| 实体变灰 | AlienMAC 退出或机器休眠，属预期 |
+| 出现「重新验证」 | 令牌换过了，点进去重新填 |
 
 ## 诊断
 
-**设置 → 设备与服务 → Alienware → 下载诊断**，导出的文件里有配置、App 报上来的能力表和一份状态快照，访问令牌自动打码，可以直接贴进 issue。
+设置 → 设备与服务 → Alienware → **下载诊断**。导出包含配置、App 上报的能力表与状态快照，令牌自动打码，可直接贴进 issue。
 
 ## 移除
 
-1. **设置 → 设备与服务** 找到 Alienware，点条目右上角 → 删除，集成和它创建的设备、实体一并清掉；
-2. 如果当初是手动放进 `config/custom_components/alienware` 的，删掉这个目录；
-3. 用 HACS 装的就在 HACS 里卸载，再重启一次 Home Assistant。
+设置 → 设备与服务 → Alienware → 删除条目；HACS 装的再从 HACS 卸载并重启。已引用这些实体的自动化只会报「实体不存在」，不会被连带删除。
 
-删除时如果已经写了引用这些实体的自动化，HA 只会在该自动化里报「实体不存在」，不会连带删掉自动化。
+## 相关
 
-## 接口约定
-
-集成与 AlienMAC 之间的 HTTP 契约见 [docs/api.md](docs/api.md)。
+- [AlienMAC](https://github.com/RockJesus/AlienMAC) — macOS 端 App
+- [docs/api.md](docs/api.md) — 集成与 App 的 HTTP 契约
+- [Issues](https://github.com/RockJesus/ha-alienware/issues)
 
 ## 许可
 
