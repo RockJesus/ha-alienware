@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/logo.png" alt="Alienware" width="132">
+  <img src="docs/images/logo.png" alt="Alienware" width="140">
 </p>
 
 <h1 align="center">Alienware for Home Assistant</h1>
