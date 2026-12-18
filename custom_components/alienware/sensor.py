@@ -18,6 +18,7 @@ from homeassistant.components.sensor import (
 from homeassistant.const import EntityCategory, UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import CLIMATE_KEYS
 from .coordinator import AlienwareConfigEntry, AlienwareCoordinator
@@ -100,21 +101,24 @@ async def async_setup_entry(
     entry.async_on_unload(coordinator.async_add_listener(_add_missing))
 
 
-class _BaseSensor(SensorEntity):
+class _BaseSensor(CoordinatorEntity[AlienwareCoordinator], SensorEntity):
+    """温度 / 风扇 / 外设参数传感器。
+
+    基类是 CoordinatorEntity：协调器每次拉完数据都会回调这些实体重绘，轮询间隔
+    也走条目配置（可以低于 30 秒）。自己存 coordinator 而不订阅，HA 只会按 30 秒
+    的实体默认轮询去读，配置里改成 5 秒也不生效。
+    """
+
     _attr_has_entity_name = True
 
     def __init__(self, coordinator: AlienwareCoordinator) -> None:
-        self.coordinator = coordinator
+        super().__init__(coordinator)
         self._serial = (coordinator.data or {}).get("serial") or coordinator.entry.entry_id
 
     @property
     def device_info(self):
         # 温度、风扇转速都是宿主这台 Mac 的读数，不属于 Alienware 机身
         return self.coordinator.host_info
-
-    @property
-    def available(self) -> bool:
-        return self.coordinator.last_update_success
 
 
 class AlienwareTemperature(_BaseSensor):

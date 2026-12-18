@@ -15,6 +15,7 @@ from homeassistant.components.binary_sensor import (
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .coordinator import AlienwareConfigEntry, AlienwareCoordinator
 
@@ -45,12 +46,20 @@ async def async_setup_entry(
     entry.async_on_unload(coordinator.async_add_listener(_add_missing))
 
 
-class AlienwarePeripheralConnected(BinarySensorEntity):
+class AlienwarePeripheralConnected(
+    CoordinatorEntity[AlienwareCoordinator], BinarySensorEntity
+):
+    """鼠标/键盘是否在线。
+
+    继承 CoordinatorEntity 才会跟着协调器刷新：自己存 coordinator 不订阅的话，
+    实体只能吃 HA 30 秒的默认轮询，拔掉外设要等半分钟才变。
+    """
+
     _attr_has_entity_name = True
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
 
     def __init__(self, coordinator: AlienwareCoordinator, periph_id: str) -> None:
-        self.coordinator = coordinator
+        super().__init__(coordinator)
         self._periph_id = periph_id
         serial = (coordinator.data or {}).get("serial") or coordinator.entry.entry_id
         self._attr_unique_id = f"{serial}_periph_{periph_id}"
