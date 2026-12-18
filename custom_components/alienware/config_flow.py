@@ -17,6 +17,11 @@ from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.selector import (
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
 from .api import (
@@ -41,13 +46,17 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
+# 令牌是明文显示会被截图带走的凭据：一律用 password 输入框，打字时打码，
+# 四个入口（手动、zeroconf 确认、重新验证、选项）共用同一个选择器。
+TOKEN_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+
 STEP_USER_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_HOST): str,
         vol.Optional(CONF_PORT, default=DEFAULT_PORT): vol.All(
             vol.Coerce(int), vol.Range(min=1, max=65535)
         ),
-        vol.Optional(CONF_TOKEN, default=""): str,
+        vol.Optional(CONF_TOKEN, default=""): TOKEN_SELECTOR,
     }
 )
 
@@ -202,7 +211,7 @@ class AlienwareConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
 
         schema = vol.Schema(
-            {vol.Optional(CONF_TOKEN, default=""): str},
+            {vol.Optional(CONF_TOKEN, default=""): TOKEN_SELECTOR},
         )
         return self.async_show_form(
             step_id="zeroconf_confirm",
@@ -282,7 +291,9 @@ class AlienwareConfigFlow(ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="reauth_confirm",
-            data_schema=vol.Schema({vol.Optional(CONF_TOKEN, default=""): str}),
+            data_schema=vol.Schema(
+                {vol.Optional(CONF_TOKEN, default=""): TOKEN_SELECTOR}
+            ),
             errors=errors,
             description_placeholders={
                 "host": host,
@@ -353,7 +364,7 @@ class AlienwareOptionsFlow(OptionsFlow):
                 ): vol.All(vol.Coerce(int), vol.Range(min=1, max=65535)),
                 vol.Optional(
                     CONF_TOKEN, default=self.config_entry.data.get(CONF_TOKEN, "")
-                ): str,
+                ): TOKEN_SELECTOR,
                 vol.Optional(
                     "scan_interval",
                     default=self.config_entry.options.get(
