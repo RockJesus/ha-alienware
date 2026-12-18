@@ -1,10 +1,17 @@
 """v1.3.0 设备分层之前的机身灯残留判定（纯函数，不依赖 Home Assistant）。
 
-为什么单独拆出来：这段判定只做「该删哪些旧实体」，必须能被单测直接覆盖。
-判定一旦放宽，一次轮询少报就会把用户实体删掉，改名/区域/历史全丢，属于不可撤销
-的破坏，所以要拿测试钉死。
+判定只做「该删哪些旧实体」，必须能被单测直接覆盖：删实体不可撤销，一次误删
+就是改名、区域、历史全丢。
 
-规则只有三条，且都是白名单：
+关键前提是**设备归属**，这也是唯一可靠的区分手段：
+- v1.2 及更早只有一个设备，identifiers = ``(domain, serial)``，13 个灯区都挂在它下面；
+- v1.3.0 起同一组 identifiers 仍代表宿主电脑，机身灯区改挂 ``(domain, serial_chassis)``。
+
+所以「挂在宿主设备上、且 id 在固定机身灯表里」的实体，必然是分层前的残留；当前
+在用的机身灯永远挂在机身设备上，机身只是没插（``lighting.available: false``）时
+不会被当成残留删掉。
+
+另外三条保守闸门：
 1. 必须有 ``serial``，且这一轮明确报了 ``lighting.available is false``；
 2. 只认固定机身灯 id 表（13 个灯区 + 2 个聚合灯，见 docs/api.md）；
 3. 这一轮仍在上报的灯（本体 / 效果下拉 / 节奏下拉 / 节奏毫秒）一律不删。
@@ -12,7 +19,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 # 机身灯：13 个灯区 + 2 个聚合灯（keyboard / chassis）。
@@ -64,25 +71,29 @@ def _present_light_ids(data: Mapping[str, Any]) -> set[str]:
 
 
 def legacy_entities_to_remove(
-    serial: Any, data: Mapping[str, Any], existing: set[str]
+    serial: Any,
+    host_device_id: str | None,
+    data: Mapping[str, Any],
+    entities: Iterable[tuple[str, str | None]],
 ) -> set[str]:
-    """从已注册的 unique_id 里挑出可以删的旧机身灯实体。
+    """从已注册的实体里挑出可以删的旧机身灯残留。
 
-    ``existing`` 是这个条目在实体注册表里的全部 unique_id。返回值只可能是
-    ``legacy_unique_ids(serial)`` 的子集——本函数永远不碰别的实体。
+    ``entities`` 是这个条目名下 ``(unique_id, device_id)`` 的序列。返回值只可能是
+    ``legacy_unique_ids(serial)`` 的子集，且只会落在宿主设备上——机身设备上的实体
+    无论机身是否插着都不会被选中。
     """
     lighting = data.get("lighting")
-    if not serial or not isinstance(lighting, Mapping):
+    if not serial or not host_device_id or not isinstance(lighting, Mapping):
         # 老版 App 没有 lighting 段：判断不了有没有真机身，一条都不删
         return set()
     if lighting.get("available") is not False:
-        # 只要不是明确「没接管机身灯控」，就当机身灯还存在
+        # 只要不是明确「没接管机身灯控」，就当机身灯还在用
         return set()
 
     serial = str(serial)
-    candidates = legacy_unique_ids(serial) & existing
-    present = _present_light_ids(data)
+    candidates = legacy_unique_ids(serial)
 
+    present = _present_light_ids(data)
     keep: set[str] = set()
     for light_id in present:
         keep.add(f"{serial}_{light_id}")
@@ -90,4 +101,10 @@ def legacy_entities_to_remove(
         keep.add(f"{serial}_tempo_{light_id}")
         keep.add(f"{serial}_tempo_ms_{light_id}")
 
-    return candidates - keep
+    return {
+        unique_id
+        for unique_id, device_id in entities
+        if unique_id in candidates
+        and device_id == host_device_id
+        and unique_id not in keep
+    }

@@ -1,16 +1,13 @@
 """清理 v1.3.0 设备分层之前的机身灯区残留实体。
 
-v1.3.0 把设备拆成宿主 / 机身 / 外设三层，同时不再给「没有真机身灯控」的机器推那
-13 个灯区和两个聚合灯。HA 的实体注册表不会因为这一轮没建就把旧实体删掉——它们
-会变成 unavailable 一直挂在那儿，自动化里还会被误选。
+v1.3.0 把设备拆成宿主 / 机身 / 外设三层：同一组 identifiers 改指宿主电脑，机身灯区
+改挂 ``{serial}_chassis`` 设备。于是 v1.2 及更早建的那 13 个灯区实体成了宿主设备上的
+孤儿——它们不会再被刷新，只会一直 unavailable 挂在设备卡上，自动化里还可能被误选。
 
-这里只做一件很窄的事：判定全部交给 ``legacy.legacy_entities_to_remove``（纯函数、
-有单测），本模块只负责读写实体注册表。思路是**白名单**——只认固定的机身灯 id 表，
-只有这一轮明确报 ``lighting.available is false`` 才动手，仍在报的灯一律不碰。
-
-不做「按本轮 unique_id 集合对账」的全量清扫：轮询本来就会合理地少报东西——机身灯
-在没接管机身灯控时不下发、外设灯与鼠标相关传感器只在插着鼠标时才有、某个温度键读
-不到时也会缺一条。一次少报就把注册表删掉，等它回来就是新实体，改名、区域、历史全丢。
+判定交给 ``legacy.legacy_entities_to_remove``（纯函数、有单测），本模块只做两件读写：
+取宿主设备 id、按判定结果删注册表条目。明确不碰机身设备上的实体：那才是当前在用的
+机身灯，机身没插（``lighting.available: false``）时它们只是暂时 unavailable，删掉再插
+回来就变成新实体，改名、区域、历史全丢。
 """
 
 from __future__ import annotations
@@ -20,8 +17,10 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
+from .const import DOMAIN
 from .legacy import legacy_entities_to_remove
 
 _LOGGER = logging.getLogger(__name__)
@@ -29,9 +28,20 @@ _LOGGER = logging.getLogger(__name__)
 _PLATFORM_DOMAINS = {"light", "select", "number", "sensor", "binary_sensor"}
 
 
+def _host_device_id(hass: HomeAssistant, serial: str) -> str | None:
+    """宿主设备 = identifiers 为 (domain, serial) 的那台；v1.2 起这个键没变过。"""
+    device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, serial)})
+    return device.id if device else None
+
+
 def async_prune_orphans(
     hass: HomeAssistant, entry: ConfigEntry, data: dict[str, Any]
 ) -> None:
+    serial = data.get("serial")
+    if not serial:
+        return
+    serial = str(serial)
+
     registry = er.async_get(hass)
     entries = [
         entity
@@ -40,7 +50,10 @@ def async_prune_orphans(
     ]
 
     removable = legacy_entities_to_remove(
-        data.get("serial"), data, {entity.unique_id for entity in entries}
+        serial,
+        _host_device_id(hass, serial),
+        data,
+        [(entity.unique_id, entity.device_id) for entity in entries],
     )
     if not removable:
         return
