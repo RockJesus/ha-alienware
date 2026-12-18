@@ -87,7 +87,10 @@ def _async_label_entry_title(
     name = str(data.get("name") or "").strip()
     if not host or not name:
         return
-    if host.lower() in name.lower() or host.lower() in entry.title.lower():
+    # 用「标题是否已经以 · 机器名 结尾」判断：17 R4 的机型名本身含 Alienware，
+    # 按子串判断会把机器名当成写过，两台同型号就又分不开了
+    suffix = f" · {host}".lower()
+    if suffix in name.lower() or suffix in entry.title.lower():
         return
     hass.config_entries.async_update_entry(entry, title=f"{name} · {host}")
 

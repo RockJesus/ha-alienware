@@ -178,7 +178,9 @@ class AlienwareConfigFlow(ConfigFlow, domain=DOMAIN):
         # 补一个机器名尾巴，两张卡才分得出来该点哪张。
         host_label = _host_label(discovery_info, _txt(props, TXT_HOST))
         display = name
-        if host_label and host_label.lower() not in name.lower():
+        # 用「是否已经以 · 机器名 结尾」判断，而不是子串：17 R4 的机型名本身就
+        # 含 Alienware，子串判断会把机器名当成已经写过，两台同型号又撞回一起。
+        if host_label and f" · {host_label}".lower() not in name.lower():
             display = f"{name} · {host_label}"
 
         self._discovered = {
@@ -287,7 +289,7 @@ class AlienwareConfigFlow(ConfigFlow, domain=DOMAIN):
         }
         if title not in taken:
             return title
-        if host_label and host_label.lower() not in title.lower():
+        if host_label and f" · {host_label}".lower() not in title.lower():
             candidate = f"{title} · {host_label}"
             if candidate not in taken:
                 return candidate
