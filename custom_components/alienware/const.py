@@ -28,6 +28,7 @@ ZEROCONF_TYPE = "_alienmac._tcp.local."
 # TXT 记录键名。这几个键是集成判断「这台是不是能用的 AlienMAC」的全部依据，
 # 少一个就退化成手动填写，所以 App 侧广播时必须带齐 name / serial / api。
 TXT_NAME = "name"
+TXT_HOST = "host"
 TXT_MODEL = "model"
 TXT_SERIAL = "serial"
 TXT_API = "api"

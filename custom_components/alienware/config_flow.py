@@ -39,6 +39,7 @@ from .const import (
     MIN_SCAN_INTERVAL,
     TXT_API,
     TXT_AUTH,
+    TXT_HOST,
     TXT_MODEL,
     TXT_NAME,
     TXT_SERIAL,
@@ -83,6 +84,31 @@ def _pick_host(info: ZeroconfServiceInfo) -> str | None:
     if info.ip_addresses:
         return str(info.ip_addresses[0])
     return info.host or None
+
+
+def _host_label(info: ZeroconfServiceInfo, txt_host: str) -> str:
+    """「哪台机器」的短名，用来把同名发现卡分开。
+
+    两台机器都跑 AlienMAC 时，TXT 里的 name 只写了机型；iMac 上没有 Alienware
+    机身、17 R4 起机那一刻模型也还没握上手，两边都是「Alienware」，
+    HA 的「已发现」就变成两张一模一样的卡，用户根本不知道该点哪张。
+    优先用 TXT 里新增的 host，老版 App 没有这条就退回 SRV 主机名，最后才是 IP。
+    """
+    if txt_host:
+        return txt_host
+    host = (info.host or "").strip()
+    for suffix in (".local.", ".local"):
+        if host.endswith(suffix):
+            host = host[: -len(suffix)]
+            break
+    if host:
+        return host
+    for ip in info.ip_addresses or []:
+        if ip.version == 4:
+            return str(ip)
+    if info.ip_addresses:
+        return str(info.ip_addresses[0])
+    return ""
 
 
 async def _probe(hass, host: str, port: int, token: str) -> dict[str, Any] | str:
@@ -148,15 +174,24 @@ class AlienwareConfigFlow(ConfigFlow, domain=DOMAIN):
         serial = _txt(props, TXT_SERIAL)
         needs_auth = _txt(props, TXT_AUTH).lower() in {"1", "true", "yes", "on"}
 
+        # 「已发现」卡片上只写机型的话，同一网段两台 Alienware 长得一模一样；
+        # 补一个机器名尾巴，两张卡才分得出来该点哪张。
+        host_label = _host_label(discovery_info, _txt(props, TXT_HOST))
+        display = name
+        if host_label and host_label.lower() not in name.lower():
+            display = f"{name} · {host_label}"
+
         self._discovered = {
             "host": host,
             "port": port,
             "name": name,
+            "display": display,
+            "host_label": host_label,
             "model": model,
             "serial": serial,
             "needs_auth": needs_auth,
         }
-        self.context["title_placeholders"] = {"name": name}
+        self.context["title_placeholders"] = {"name": display}
 
         if serial:
             # raise_on_progress=True：同一台机器有线和无线两个网卡会各广播一次
@@ -201,6 +236,14 @@ class AlienwareConfigFlow(ConfigFlow, domain=DOMAIN):
                     or info["name"]
                     or info["host"]
                 )
+                # 已经加进来的那台如果也叫这个名，「设备与服务」列表里同样会撞车，
+                # 这时带上机器名区分；机器名对不上才退回地址。
+                title = self._unique_title(
+                    title,
+                    info.get("host_label") or "",
+                    info["host"],
+                    info["port"],
+                )
                 return self.async_create_entry(
                     title=title,
                     data={
@@ -218,11 +261,38 @@ class AlienwareConfigFlow(ConfigFlow, domain=DOMAIN):
             data_schema=schema,
             errors=errors,
             description_placeholders={
-                "name": info["name"],
+                # 确认页标题也用带机器名的显示名，两张卡点进来之后仍然分得清
+                "name": info.get("display") or info["name"],
                 "host": info["host"],
                 "port": str(info["port"]),
             },
         )
+
+    def _unique_title(
+        self,
+        title: str,
+        host_label: str,
+        host: str = "",
+        port: int = DEFAULT_PORT,
+    ) -> str:
+        """给配置条目起一个不重名的标题。
+
+        App 早期版本上报的 name 只有机型，两台机器会得到同一个标题；
+        重名时依次追加机器名、地址，保证列表里能分开。
+        """
+        taken = {
+            entry.title
+            for entry in self.hass.config_entries.async_entries(DOMAIN)
+            if entry.entry_id != self.context.get("entry_id")
+        }
+        if title not in taken:
+            return title
+        if host_label and host_label.lower() not in title.lower():
+            candidate = f"{title} · {host_label}"
+            if candidate not in taken:
+                return candidate
+        candidate = f"{title}（{host}:{port}）"
+        return candidate if candidate not in taken else title
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -243,8 +313,10 @@ class AlienwareConfigFlow(ConfigFlow, domain=DOMAIN):
                 self._abort_if_unique_id_configured()
 
                 title = result.get("name") or result.get("model") or host
+                # 手动添加也可能撞上已经加过的那台，同样按机器名/地址分开
+                title = self._unique_title(str(title), "", host, port)
                 return self.async_create_entry(
-                    title=str(title),
+                    title=title,
                     data={CONF_HOST: host, CONF_PORT: port, CONF_TOKEN: token},
                 )
 

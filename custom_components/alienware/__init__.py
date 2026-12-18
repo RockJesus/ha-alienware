@@ -57,6 +57,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: AlienwareConfigEntry) ->
     await coordinator.async_ensure_host_device()
 
     entry.runtime_data = coordinator
+
+    _async_label_entry_title(hass, entry, coordinator.data or {})
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
@@ -69,6 +71,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: AlienwareConfigEntry) ->
         "alienware prune legacy chassis lights",
     )
     return True
+
+
+def _async_label_entry_title(
+    hass: HomeAssistant, entry: AlienwareConfigEntry, data: dict
+) -> None:
+    """给已有条目补上机器名，让两台 AlienMAC 在「设备与服务」里分得开。
+
+    App 早期版本的 name 只报机型，iMac 和 17 R4 都可能落成「Alienware」，
+    列表里两条一模一样的条目，用户只能靠点进去看地址猜。
+    这里用状态里的 host.name 把标题补全；新版本 App 的 name 本来就带机器名，
+    判断一下就跳过，不会越改越长。
+    """
+    host = str((data.get("host") or {}).get("name") or "").strip()
+    name = str(data.get("name") or "").strip()
+    if not host or not name:
+        return
+    if host.lower() in name.lower() or host.lower() in entry.title.lower():
+        return
+    hass.config_entries.async_update_entry(entry, title=f"{name} · {host}")
 
 
 async def _async_prune_later(
