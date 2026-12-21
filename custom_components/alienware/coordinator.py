@@ -28,6 +28,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .api import AlienwareApi, AlienwareAuthError, AlienwareConnectionError
 from .const import DEFAULT_SCAN_INTERVAL, DOMAIN, MANUFACTURER
+from .naming import peripheral_model, peripheral_name
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -169,14 +170,14 @@ class AlienwareCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             **self._via_link,
         )
 
-    def peripheral_info(self, key: str, name: str) -> DeviceInfo:
+    def peripheral_info(self, key: str, name: str, model: str) -> DeviceInfo:
         """外设：挂父节点指向宿主，HA 里显示成宿主下的子设备。"""
         label = name or key
         return DeviceInfo(
             identifiers={(DOMAIN, f"{self.serial_key}_{key}")},
             name=label,
             manufacturer=MANUFACTURER,
-            model=label,
+            model=model or label,
             **self._via_link,
         )
 
@@ -187,11 +188,18 @@ class AlienwareCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         item = item or {}
         key = str(item.get("device") or "")
+        data = self.data or {}
         if key == "chassis":
             return self.chassis_info or self.host_info
         if key.startswith("periph:"):
-            label = item.get("label") or item.get("name") or key
-            return self.peripheral_info(key, str(label))
+            # 条目自己的 name 常常只是「灯」，设备名要拿外设列表里的型号短名
+            # （AW558）。见 naming.py。
+            peripherals = data.get("peripherals") or []
+            return self.peripheral_info(
+                key,
+                peripheral_name(item, peripherals),
+                peripheral_model(item, peripherals),
+            )
         return self.host_info
 
     @property
