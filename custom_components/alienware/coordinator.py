@@ -28,7 +28,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .api import AlienwareApi, AlienwareAuthError, AlienwareConnectionError
 from .const import DEFAULT_SCAN_INTERVAL, DOMAIN, MANUFACTURER
-from .naming import peripheral_model, peripheral_name
+from .naming import GENERIC_NAMES, peripheral_model, peripheral_name
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -170,14 +170,22 @@ class AlienwareCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             **self._via_link,
         )
 
-    def peripheral_info(self, key: str, name: str, model: str) -> DeviceInfo:
-        """外设：挂父节点指向宿主，HA 里显示成宿主下的子设备。"""
-        label = name or key
+    def peripheral_info(self, key: str, name: str = "") -> DeviceInfo:
+        """外设：挂父节点指向宿主，HA 里显示成宿主下的子设备。
+
+        设备名由 naming.py 统一裁决：优先外设列表里的型号短名（AW558），
+        条目自己报的「灯」这类泛称永远不算数。灯、传感器、连接状态三个平台
+        都从这里取名，避免同一台设备被叫成两个名字来回改。
+        """
+        peripherals = (self.data or {}).get("peripherals") or []
+        item: dict[str, Any] = {"device": key}
+        if name and name not in GENERIC_NAMES:
+            item["label"] = name
         return DeviceInfo(
             identifiers={(DOMAIN, f"{self.serial_key}_{key}")},
-            name=label,
+            name=peripheral_name(item, peripherals),
             manufacturer=MANUFACTURER,
-            model=model or label,
+            model=peripheral_model(item, peripherals),
             **self._via_link,
         )
 
@@ -188,18 +196,12 @@ class AlienwareCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         item = item or {}
         key = str(item.get("device") or "")
-        data = self.data or {}
         if key == "chassis":
             return self.chassis_info or self.host_info
         if key.startswith("periph:"):
-            # 条目自己的 name 常常只是「灯」，设备名要拿外设列表里的型号短名
-            # （AW558）。见 naming.py。
-            peripherals = data.get("peripherals") or []
-            return self.peripheral_info(
-                key,
-                peripheral_name(item, peripherals),
-                peripheral_model(item, peripherals),
-            )
+            # 条目自己的 name 常常只是「灯」，设备名交给 peripheral_info 按
+            # 外设列表里的型号裁决（见 naming.py）。
+            return self.peripheral_info(key, str(item.get("label") or ""))
         return self.host_info
 
     @property
