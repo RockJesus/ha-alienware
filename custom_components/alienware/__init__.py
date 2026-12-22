@@ -70,6 +70,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: AlienwareConfigEntry) ->
         _async_prune_later(hass, entry, coordinator),
         "alienware prune legacy chassis lights",
     )
+
+    # 后续每轮刷新后顺手清理连续多轮不上报的外设孤儿（阈值见 prune.py）。
+    def _on_coordinator_update() -> None:
+        coordinator.async_prune_orphan_peripherals()
+
+    coordinator.async_add_listener(_on_coordinator_update)
     return True
 
 

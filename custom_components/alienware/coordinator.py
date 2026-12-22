@@ -29,6 +29,8 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .api import AlienwareApi, AlienwareAuthError, AlienwareConnectionError
 from .const import DEFAULT_SCAN_INTERVAL, DOMAIN, MANUFACTURER
 from .naming import GENERIC_NAMES, peripheral_model, peripheral_name
+from .periph_orphans import active_periph_keys
+from .prune import async_prune_orphan_peripherals
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -50,6 +52,8 @@ class AlienwareCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.capabilities: dict[str, Any] = {}
         # 宿主设备在注册表中的 id，首刷后先把宿主落库并缓存；子设备优先用 via_device_id 挂接
         self._parent_device_id: str | None = None
+        # 外设设备连续缺失的轮数：在线键清零，持续缺失累加，到阈值由 prune 清掉
+        self._periph_miss: dict[str, int] = {}
 
     async def async_ensure_host_device(self) -> None:
         """首刷后先把宿主设备落库，缓存其注册表 id。
@@ -117,6 +121,25 @@ class AlienwareCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise UpdateFailed(f"读取失败：{err}") from err
 
     # ---- 设备拓扑 ----
+
+    def async_prune_orphan_peripherals(self) -> None:
+        """轮询刷新后清理连续多轮不上报的外设孤儿。
+
+        机器关机 / 连不上时 ``last_update_success`` 为 False，这一轮不计数——
+        拔外设和断网必须区分开，否则开机还没拉到状态就会把实体删光。
+        """
+        if not self.last_update_success or not self.data:
+            return
+        active = active_periph_keys(self.data.get("peripherals"))
+        for key in list(self._periph_miss):
+            if key in active:
+                self._periph_miss.pop(key, None)
+        try:
+            async_prune_orphan_peripherals(
+                self.hass, self.entry, self.data, self._periph_miss
+            )
+        except Exception as err:  # noqa: BLE001 - 清理失败不挡集成运行
+            _LOGGER.debug("外设孤儿清理失败：%s", err)
 
     @property
     def serial_key(self) -> str:
