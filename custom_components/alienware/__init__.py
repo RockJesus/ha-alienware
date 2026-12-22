@@ -13,6 +13,7 @@ from homeassistant.const import CONF_HOST, CONF_PORT, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.device_registry import DeviceEntry
 
 from .api import AlienwareApi
 from .const import CONF_TOKEN, DEFAULT_PORT
@@ -118,3 +119,16 @@ async def async_unload_entry(hass: HomeAssistant, entry: AlienwareConfigEntry) -
 async def _async_update_listener(hass: HomeAssistant, entry: AlienwareConfigEntry) -> None:
     """选项改了（端口、令牌、间隔）就整条重载，避免半新半旧的状态。"""
     await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_remove_config_entry_device(
+    hass: HomeAssistant,
+    entry: AlienwareConfigEntry,
+    device: DeviceEntry,
+) -> bool:
+    """允许 HA 从注册表删除设备（解锁 ``supports_remove_device``）。
+
+    缺这个回调时条目被当成不支持删设备：孤儿实体删完后，空设备卡片也会被
+    注册表挡住。集成只翻译状态、不反向绑定硬件，设备可以随实体一并移除。
+    """
+    return True
